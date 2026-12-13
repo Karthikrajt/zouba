@@ -124,7 +124,7 @@ const recent = new Map<string, number>();
  * Reports an event to the Pixel and (except Purchase, which the server sends itself)
  * to our Conversions API endpoint, both with the same event id.
  */
-export function track(name: string, custom: Custom = {}, eventId = createRequestId()) {
+export function track(name: string, custom: Custom = {}, eventId = createRequestId(), paymentType?: string) {
   const key = name + "|" + (custom.content_ids || []).join(",") + "|" + location.hash;
   void initMeta().then(() => {
     if (!granted() || !(pixelId || gaId)) return;
@@ -132,7 +132,7 @@ export function track(name: string, custom: Custom = {}, eventId = createRequest
     const now = Date.now();
     if (name !== "Purchase" && now - (recent.get(key) || 0) < 2000) return;
     recent.set(key, now);
-    sendGa(name, custom, eventId);
+    sendGa(name, custom, eventId, paymentType);
     if (!measuring()) return;
     loadPixel();
     const data = custom.value !== undefined ? { currency: "INR", ...custom } : custom;
@@ -150,12 +150,13 @@ const gaNames: Record<string, string> = {
   ViewContent: "view_item",
   AddToCart: "add_to_cart",
   InitiateCheckout: "begin_checkout",
+  AddPaymentInfo: "add_payment_info",
   Purchase: "purchase",
 };
 /** The store uses hash routes (#/product/12): GA sees them as ordinary paths (/product/12). */
 export const gaPagePath = (hash: string) => "/" + hash.replace(/^#\/?/, "").split("?")[0];
 
-function sendGa(name: string, custom: Custom, eventId: string) {
+function sendGa(name: string, custom: Custom, eventId: string, paymentType?: string) {
   const event = gaNames[name];
   if (!gaId || !event) return;
   loadGa();
@@ -176,5 +177,6 @@ function sendGa(name: string, custom: Custom, eventId: string) {
     items: ids.map((id) => ({ item_id: id, quantity: ids.length === 1 ? custom.num_items || 1 : 1 })),
   };
   if (event === "purchase") params.transaction_id = eventId.replace(/^order-/, "");
+  if (paymentType) params.payment_type = paymentType;
   window.gtag?.("event", event, params);
 }

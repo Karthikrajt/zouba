@@ -669,6 +669,18 @@ function Checkout({
           const d = Object.fromEntries(new FormData(e.currentTarget));
           // The radio group only drives paymentMode state; it is not an API field.
           delete d.paymentChoice;
+          // The "chose payment" step of the purchase journey (GA4 add_payment_info).
+          track(
+            "AddPaymentInfo",
+            {
+              value: subtotal + shipping,
+              content_ids: cart.map((l) => l.product.sku),
+              content_type: "product",
+              num_items: cart.reduce((n, l) => n + l.quantity, 0),
+            },
+            undefined,
+            paymentMode,
+          );
           try {
             const order = await api<Order>(
               "/orders",

@@ -8,7 +8,7 @@ import { seal, unseal } from "./payment-core.mjs";
 
 export const GRAPH_VERSION = "v27.0";
 /** Events the browser may ask the server to report. Purchase is only ever sent by the server. */
-export const BROWSER_EVENTS = ["PageView", "ViewContent", "AddToCart", "InitiateCheckout"];
+export const BROWSER_EVENTS = ["PageView", "ViewContent", "AddToCart", "InitiateCheckout", "AddPaymentInfo"];
 const defaults = { pixelId: "", accessToken: "", testEventCode: "", includeDemoInFeed: false, gaId: "" };
 /** A Google Analytics 4 measurement ID, e.g. G-AB12CD34EF. */
 export const gaIdRe = /^G-[A-Z0-9]{4,16}$/;
