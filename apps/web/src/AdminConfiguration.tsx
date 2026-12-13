@@ -630,8 +630,28 @@ export function PaymentsConfiguration() {
                 const k = mode + field;
                 body[k] = String(d.get(k) || "");
                 body["clear" + k[0].toUpperCase() + k.slice(1)] =
-                  d.get("clear" + k[0].toUpperCase() + k.slice(1)) === "on";
+                  d.get("clear" + k[0].toUpperCase() + k.slice(1)) === "on" ||
+                  (mode === "live" && d.get("clearLiveAll") === "on");
               }
+            // Catch a key pasted into the wrong side before anything is sent.
+            const mistake = (() => {
+              for (const mode of ["test", "live"] as const) {
+                const id = String(body[mode + "KeyId"] || "").trim();
+                if (id && !id.startsWith("rzp_" + mode + "_"))
+                  return mode === "live"
+                    ? "Live Key ID: only rzp_live_… keys go here. Leave the Live fields empty for now."
+                    : "Test Key ID: only rzp_test_… keys go here.";
+              }
+              for (const [k, name] of [["KeySecret", "key secret"], ["WebhookSecret", "webhook signing secret"]])
+                if (body["live" + k] && body["live" + k] === body["test" + k])
+                  return `Live ${name} is the same as the test one. Leave the Live fields empty until you switch to live payments.`;
+              return "";
+            })();
+            if (mistake) {
+              setMessage({ text: mistake, bad: true });
+              setBusy(false);
+              return;
+            }
             try {
               await call("/admin/payments", "PUT", body);
               f.reset();
@@ -694,12 +714,36 @@ export function PaymentsConfiguration() {
             </div>
           </Section>
           <div className="ad-grid-2 even">
-            {(["test", "live"] as const).map((mode) => (
+            {(["test", "live"] as const).map((mode) => {
+              // Until live payments are approved, the Live side can't be filled in (or autofilled).
+              const locked = mode === "live" && !config.liveAllowed;
+              const liveSaved =
+                !!config.liveKeyId || config.liveKeySecretConfigured || config.liveWebhookSecretConfigured;
+              return (
               <Section
                 key={mode}
                 id={"pay-" + mode}
                 title={mode === "test" ? "Test credentials" : "Live credentials"}
               >
+                {locked && (
+                  <p className="ad-note" style={{ marginTop: 0 }}>
+                    Locked: leave these empty while you use test mode. They open once{" "}
+                    <code>ZOUBA_ALLOW_LIVE_PAYMENTS=true</code> is set on the server, and then take
+                    only <code>rzp_live_…</code> keys and your live webhook's own secret.
+                  </p>
+                )}
+                {mode === "live" && /^rzp_test_/.test(config.liveKeyId || "") && (
+                  <p className="ad-inline-error" role="alert">
+                    A test key is saved on the Live side. Tick “Clear the Live fields” below and save.
+                  </p>
+                )}
+                {locked && liveSaved && (
+                  <label className="ad-check-row" style={{ marginBottom: 12 }}>
+                    <input name="clearLiveAll" type="checkbox" defaultChecked={/^rzp_test_/.test(config.liveKeyId || "")} />
+                    Clear the Live fields (remove the saved live key ID and secrets)
+                  </label>
+                )}
+                <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, opacity: locked ? 0.55 : 1 }}>
                 <Field label="Key ID">
                   <input
                     name={mode + "KeyId"}
@@ -708,6 +752,10 @@ export function PaymentsConfiguration() {
                     placeholder={"rzp_" + mode + "_…"}
                     autoComplete="off"
                     spellCheck={false}
+                    pattern={"rzp_" + mode + "_[A-Za-z0-9]+"}
+                    title={`Starts with rzp_${mode}_`}
+                    data-1p-ignore=""
+                    data-lpignore="true"
                   />
                 </Field>
                 {(["KeySecret", "WebhookSecret"] as const).map((field) => {
@@ -731,6 +779,8 @@ export function PaymentsConfiguration() {
                           autoComplete="new-password"
                           placeholder={configured ? "Leave blank to keep saved value" : "Enter secret"}
                           maxLength={512}
+                          data-1p-ignore=""
+                          data-lpignore="true"
                         />
                       </label>
                       {configured && (
@@ -742,8 +792,10 @@ export function PaymentsConfiguration() {
                     </div>
                   );
                 })}
+                </fieldset>
               </Section>
-            ))}
+              );
+            })}
           </div>
           <Section id="pay-webhook" title="Webhook">
             <p>

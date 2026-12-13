@@ -40,6 +40,25 @@ await test("signature comparison rejects forged, truncated and changed payloads"
     ),
   );
 });
+await test("a key or secret on the wrong side is refused, naming the field", () => {
+  const base = { enabled: false, codEnabled: false, mode: "test" };
+  assert.throws(() => mergePaymentConfig(paymentDefaults, { ...base, liveKeyId: "rzp_test_UBchfs" }), /Live Key ID: that is a test key/);
+  assert.throws(() => mergePaymentConfig(paymentDefaults, { ...base, testKeyId: "rzp_live_abc" }), /Test Key ID: that is a live key/);
+  assert.throws(
+    () => mergePaymentConfig(paymentDefaults, { ...base, testKeyId: "rzp_test_a", testKeySecret: "s1", liveKeySecret: "s1" }),
+    /Live key secret: it is the same as the test one/,
+  );
+  assert.throws(
+    () => mergePaymentConfig(paymentDefaults, { ...base, testWebhookSecret: "w1", liveWebhookSecret: "w1" }),
+    /Live webhook signing secret/,
+  );
+  // A wrong key saved earlier can be cleared, which fixes the configuration.
+  const stuck = { ...paymentDefaults, liveKeyId: "rzp_test_UBchfs", liveKeySecret: "s1", testKeySecret: "s1" };
+  assert.throws(() => mergePaymentConfig(stuck, base), /Live Key ID/);
+  const fixed = mergePaymentConfig(stuck, { ...base, clearLiveKeyId: true, clearLiveKeySecret: true, clearLiveWebhookSecret: true });
+  assert.equal(fixed.liveKeyId, "");
+  assert.equal(fixed.liveKeySecret, "");
+});
 await test("test/live keys and incomplete or unapproved activation fail closed", () => {
   assert.throws(() =>
     mergePaymentConfig(paymentDefaults, {

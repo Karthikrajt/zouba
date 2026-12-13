@@ -96,12 +96,22 @@ export function mergePaymentConfig(current, input, liveAllowed = false) {
       if (input["clear" + name[0].toUpperCase() + name.slice(1)] === true)
         c[name] = "";
     }
-    if (
-      c[mode + "KeyId"] &&
-      !new RegExp("^rzp_" + mode + "_[a-zA-Z0-9]+$").test(c[mode + "KeyId"])
-    )
-      throw Error("Key ID does not match its test/live environment.");
+    const id = c[mode + "KeyId"];
+    if (id && !new RegExp("^rzp_" + mode + "_[a-zA-Z0-9]+$").test(id)) {
+      const Mode = mode === "test" ? "Test" : "Live";
+      throw Error(
+        mode === "live" && /^rzp_test_/.test(id)
+          ? "Live Key ID: that is a test key (rzp_test_…). Live fields only take rzp_live_… keys. Clear the Live fields and leave them empty until you switch to live payments."
+          : mode === "test" && /^rzp_live_/.test(id)
+            ? "Test Key ID: that is a live key (rzp_live_…). Test fields only take rzp_test_… keys."
+            : `${Mode} Key ID should look like rzp_${mode}_ followed by letters and digits.`,
+      );
+    }
   }
+  // A live secret copied from the test side would fail at Razorpay; say so now.
+  for (const [key, name] of [["KeySecret", "key secret"], ["WebhookSecret", "webhook signing secret"]])
+    if (c["live" + key] && c["live" + key] === c["test" + key])
+      throw Error(`Live ${name}: it is the same as the test one. Live payments need their own secret from Razorpay's live mode; leave it empty until then.`);
   if (c.enabled && !paymentStatus(c, liveAllowed).configured)
     throw Error(
       "Save a key ID, key secret and webhook secret for the selected mode before enabling Razorpay.",
