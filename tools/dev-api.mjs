@@ -1,6 +1,7 @@
 /** Local development fallback only. Production API is apps/api (ASP.NET/PostgreSQL). */
 import { createUserAdmin, insertUser, migrateUsers } from "./user-admin.mjs";
 import { createGoogleVerifier } from "./google-auth.mjs";
+import { createAnalytics } from "./ga4.mjs";
 import http from "node:http";
 import { createPayments, loadConfigKey } from "./payment-routes.mjs";
 import {
@@ -290,6 +291,7 @@ async function receiveUpload(req, of = "", variant = "sm") {
   return { path: "/uploads/" + name, kind: kind.kind, size };
 }
 const marketing = createMarketing(db, loadConfigKey(root));
+const analytics = createAnalytics(db, loadConfigKey(root));
 // ZOUBA_GOOGLE_CERTS_URL exists for the tests, which sign tokens with their own key.
 const verifyGoogle = createGoogleVerifier(
   process.env.ZOUBA_GOOGLE_CERTS_URL ? { certsUrl: process.env.ZOUBA_GOOGLE_CERTS_URL } : {},
@@ -1096,6 +1098,22 @@ const server = http.createServer(async (req, res) => {
       return reply(200, {});
     }
     if (userAdmin.handle({ p, method, body, user, token, reply, fail })) return;
+    if (p === "/admin/analytics/settings" && method === "GET") return reply(200, analytics.adminView());
+    if (p === "/admin/analytics/settings" && method === "PUT") {
+      try {
+        return reply(200, analytics.save(body));
+      } catch (e) {
+        return fail(400, e.message);
+      }
+    }
+    if (p.startsWith("/admin/analytics/report/") && method === "GET") {
+      const q = Object.fromEntries(url.searchParams);
+      try {
+        return reply(200, await analytics.report(p.slice(24), q, { refresh: q.refresh === "1" }));
+      } catch (e) {
+        return fail(e.status || 400, e.message);
+      }
+    }
     if (p === "/admin/customers" && method === "GET") {
       const allOrders = db
         .prepare("SELECT data FROM orders")

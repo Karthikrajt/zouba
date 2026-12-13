@@ -35,6 +35,7 @@ import {
 import { OrderDetail, OrdersList } from "./Orders";
 import { CustomerDetail, CustomersList } from "./Customers";
 import { UsersPage } from "./Users";
+import { Analytics } from "./analytics/Analytics";
 import {
   Categories,
   Inventory,
@@ -74,7 +75,7 @@ const nav: { group: string; items: [id: string, label: string][] }[] = [
       ["categories", "Categories"],
     ],
   },
-  { group: "Insights", items: [["reports", "Reports"]] },
+  { group: "Insights", items: [["analytics", "Analytics"], ["reports", "Sales reports"]] },
   {
     group: "Configure",
     items: [
@@ -92,6 +93,7 @@ const intro: Record<string, string> = {
   inventory: "Keep stock levels accurate so customers only buy what you have.",
   categories: "How products are grouped across the storefront.",
   reports: "Sales and order figures from your recorded orders.",
+  analytics: "Visitors, traffic sources, engagement and ecommerce from Google Analytics 4.",
   payments: "How customers pay, and your Razorpay credentials.",
   marketing: "Facebook and Instagram ads (catalogue, Pixel, Conversions API) and Google Analytics.",
   settings: "Branding, homepage, contact details, shipping and policies.",
@@ -244,6 +246,7 @@ export function Admin({
   else if (section === "inventory") body = <Inventory data={data} />;
   else if (section === "categories") body = <Categories data={data} />;
   else if (section === "reports") body = <Reports data={data} />;
+  else if (section === "analytics") body = <Analytics page={sub} />;
   else if (section === "payments") body = <PaymentsConfiguration />;
   else if (section === "marketing") body = <MarketingConfiguration />;
   else if (section === "settings")

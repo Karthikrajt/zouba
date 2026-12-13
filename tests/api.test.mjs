@@ -728,6 +728,23 @@ await test("Google sign-in: off by default, creates customers, links existing ac
   assert.equal((await google({ sub: "g-1", email: "new.shopper@gmail.com" })).status, 404);
 });
 
+await test("Studio analytics: admin-only, demo until connected, validated settings", async () => {
+  assert.equal((await req("/admin/analytics/report/overview?start=2026-12-01&end=2026-12-07&compare=previous")).status, 401);
+  assert.equal((await req("/admin/analytics/report/overview?start=2026-12-01&end=2026-12-07", { cookie: customerCookie })).status, 403);
+  const r = await req("/admin/analytics/report/overview?start=2026-12-01&end=2026-12-07&compare=previous", { cookie: adminCookie });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.source, "demo");
+  assert.deepEqual(r.data.ranges.compare, { start: "2026-11-24", end: "2026-11-30" });
+  assert.ok(r.data.queries.kpis.rows[0].m.length === 10);
+  assert.equal((await req("/admin/analytics/report/realtime", { cookie: adminCookie })).data.queries.minutes.rows.length, 30);
+  assert.equal((await req("/admin/analytics/report/nope?start=2026-12-01&end=2026-12-07", { cookie: adminCookie })).status, 404);
+  assert.equal((await req("/admin/analytics/report/overview?start=bad&end=2026-12-07", { cookie: adminCookie })).status, 400);
+  const settings = await req("/admin/analytics/settings", { cookie: adminCookie });
+  assert.deepEqual(settings.data, { propertyId: "", serviceAccountEmail: "", keyConfigured: false, connected: false, lastSync: null, lastError: "" });
+  assert.equal((await req("/admin/analytics/settings", { method: "PUT", cookie: adminCookie, body: { propertyId: "G-ABCDEF" } })).status, 400);
+  assert.equal((await req("/admin/analytics/settings", { method: "PUT", cookie: customerCookie, body: { propertyId: "412345678" } })).status, 403);
+});
+
 child.kill();
 certs.close();
 rmSync(dir, { recursive: true, force: true });

@@ -40,6 +40,7 @@ const paths: Record<string, string> = {
   play: "M8 5v14l11-7z",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
   cash: "M3 7h18v10H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 10v4M18 10v4",
+  analytics: "M4 20V10M10 20V4M16 20v-7M22 20H2",
   marketing: "M4 10v4h3l6 4V6L7 10zM16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11",
 };
 
