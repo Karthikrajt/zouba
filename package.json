@@ -10,7 +10,7 @@
     "build:preview": "VITE_PREVIEW=1 npm run build --prefix apps/web",
     "start": "node tools/dev-api.mjs",
     "build:host": "npm ci --prefix apps/web --include=dev && npm run build",
-    "deploy:host": "npm run build:host"
+    "hostinger": "npm run build:host"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.2.6",
