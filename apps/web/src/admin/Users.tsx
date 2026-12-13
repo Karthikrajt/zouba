@@ -15,6 +15,8 @@ export type Account = {
   you: boolean;
   /** Set by the hosting settings (ZOUBA_ADMIN_EMAIL); access can only change there. */
   managed: boolean;
+  /** Has signed in with Google at least once. */
+  google: boolean;
 };
 
 const roleLabel = (r: string) => (r === "Admin" ? "Administrator" : "Customer");
@@ -66,7 +68,7 @@ export function UsersPage({ notify }: { notify: Notify }) {
     void load();
   };
   return (
-    <>
+    <div className="ad-stack">
       <Card pad={false}>
         <div className="ad-toolbar">
           <p className="ad-muted">
@@ -117,7 +119,10 @@ export function UsersPage({ notify }: { notify: Notify }) {
                         </span>
                         <span>
                           <b className="ad-strong">{u.name}</b> {u.you && <span className="ad-pill muted">You</span>}
-                          <small className="ad-sub">{u.email}</small>
+                          <small className="ad-sub">
+                            {u.email}
+                            {u.google && " · Google"}
+                          </small>
                         </span>
                       </span>
                     </td>
@@ -159,6 +164,7 @@ export function UsersPage({ notify }: { notify: Notify }) {
         Changing a role, turning an account off or setting a new password signs that person out everywhere.
         {" "}You can&apos;t change your own role or turn off your own account.
       </p>
+      <GoogleSignInSettings notify={notify} />
       {editing?.mode === "new" && <NewUser onClose={() => setEditing(null)} onDone={done} />}
       {editing?.mode === "edit" && (
         <EditUser account={editing.account} onClose={() => setEditing(null)} onDone={done} />
@@ -166,7 +172,7 @@ export function UsersPage({ notify }: { notify: Notify }) {
       {editing?.mode === "password" && (
         <SetPassword account={editing.account} onClose={() => setEditing(null)} onDone={done} />
       )}
-    </>
+    </div>
   );
 }
 
@@ -365,5 +371,79 @@ function SetPassword({ account, onClose, onDone }: { account: Account; onClose: 
         </div>
       </form>
     </Dialog>
+  );
+}
+
+/** Studio → Users: the Google OAuth client ID that turns on "Continue with Google". */
+function GoogleSignInSettings({ notify }: { notify: Notify }) {
+  const [value, setValue] = useState<string | null>(null);
+  const [saved, setSaved] = useState("");
+  const { busy, error, run } = useSubmit(notify);
+  useEffect(() => {
+    api<{ googleClientId: string }>("/admin/sign-in")
+      .then((c) => {
+        setValue(c.googleClientId);
+        setSaved(c.googleClientId);
+      })
+      .catch(() => setValue(""));
+  }, []);
+  if (value === null) return null;
+  const origin = location.origin;
+  return (
+    <Card title="Sign in with Google">
+      <form
+        className="ad-stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(async () => {
+            const r = await api<{ googleClientId: string }>(
+              "/admin/sign-in",
+              send("PUT", { googleClientId: value.trim() }),
+            );
+            setSaved(r.googleClientId);
+            return r.googleClientId
+              ? "Google sign-in is on. Shoppers see “Continue with Google” on the sign-in page."
+              : "Google sign-in is off.";
+          });
+        }}
+      >
+        <p className="ad-muted">
+          Lets anyone sign in or create an account with their Google (Gmail) account. Someone who already has an
+          account with the same email is signed in to that account. New people become customers.
+        </p>
+        <ol className="ad-note" style={{ paddingLeft: 20, margin: 0, listStyle: "decimal", display: "grid", gap: 4 }}>
+          <li>
+            In Google Cloud Console → APIs &amp; Services → Credentials, create an <b>OAuth client ID</b> of type{" "}
+            <b>Web application</b>. Set up the OAuth consent screen first if asked (External, app name ZOUBA).
+          </li>
+          <li>
+            Under <b>Authorised JavaScript origins</b> add <code>{origin}</code>
+            {origin === "https://zouba.in" && (
+              <>
+                {" "}and <code>https://www.zouba.in</code>
+              </>
+            )}
+            . No redirect URI is needed.
+          </li>
+          <li>Copy the client ID here and save. Leave it blank to turn Google sign-in off.</li>
+        </ol>
+        <label className="ad-field">
+          <span>Google client ID</span>
+          <input
+            className="ad-mono"
+            value={value}
+            placeholder="1234567890-abc123.apps.googleusercontent.com"
+            onChange={(e) => setValue(e.target.value)}
+          />
+          <small>{saved ? "On: shoppers see “Continue with Google”." : "Off."}</small>
+        </label>
+        <ErrorLine error={error} />
+        <div className="ad-row end">
+          <button className="ad-btn primary" disabled={busy || value.trim() === saved}>
+            {busy ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
+    </Card>
   );
 }

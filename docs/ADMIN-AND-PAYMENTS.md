@@ -13,6 +13,14 @@ Create the initial administrator using the documented environment-driven command
 - Safeguards: you can't change your own role or turn off your own account, the store always keeps one active administrator, and the administrator from the hosting settings (`ZOUBA_BOOTSTRAP_ADMIN`) can only be changed there. Each change is recorded in the `user_audit` table.
 - There are two roles. Every administrator has full access to Studio.
 
+### Sign in with Google
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → APIs & Services → Credentials, set up the OAuth consent screen (External, app name ZOUBA, your support email), then create an **OAuth client ID** of type **Web application**.
+2. Under **Authorised JavaScript origins** add `https://zouba.in` and `https://www.zouba.in`. No redirect URI is needed.
+3. Paste the client ID into Studio → Users → Sign in with Google and save. "Continue with Google" then appears on `/#/account` and on the Studio sign-in page.
+
+How accounts match: the first Google sign-in links to an existing account with the same email (keeping its role), otherwise it creates a customer. Later sign-ins use Google's permanent account ID, so a different Google account claiming the same email is refused. Turned-off accounts can't sign in with Google either. The server checks Google's token signature itself (keys from `www.googleapis.com`, cached); the client ID is public and not a secret.
+
 ## Configurable in the admin dashboard
 
 - Products: name, SKU, category, prices, sale price, stock, primary image/gallery paths, specifications, care text, visibility and Demo flag.

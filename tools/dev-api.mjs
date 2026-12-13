@@ -1,5 +1,6 @@
 /** Local development fallback only. Production API is apps/api (ASP.NET/PostgreSQL). */
 import { createUserAdmin, insertUser, migrateUsers } from "./user-admin.mjs";
+import { createGoogleVerifier } from "./google-auth.mjs";
 import http from "node:http";
 import { createPayments, loadConfigKey } from "./payment-routes.mjs";
 import {
@@ -289,6 +290,10 @@ async function receiveUpload(req, of = "", variant = "sm") {
   return { path: "/uploads/" + name, kind: kind.kind, size };
 }
 const marketing = createMarketing(db, loadConfigKey(root));
+// ZOUBA_GOOGLE_CERTS_URL exists for the tests, which sign tokens with their own key.
+const verifyGoogle = createGoogleVerifier(
+  process.env.ZOUBA_GOOGLE_CERTS_URL ? { certsUrl: process.env.ZOUBA_GOOGLE_CERTS_URL } : {},
+);
 // The hosting-settings administrator is managed there, so Studio can't lock it out.
 const userAdmin = createUserAdmin(db, hash, {
   managedEmail:
@@ -528,6 +533,13 @@ const server = http.createServer(async (req, res) => {
         return fail(429, "Too many requests. Try again shortly.");
     }
     const publicUser = (u) => ({ name: u.name, email: u.email, role: u.role });
+    const startSession = (u) => {
+      db.prepare("UPDATE users SET last_login=? WHERE id=?").run(new Date().toISOString(), u.id);
+      const t = randomBytes(32).toString("hex");
+      db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(t, u.id, Date.now() + 8 * 3600000);
+      res.setHeader("Set-Cookie", `zouba.dev=${t}; ${cookieFlags}; Max-Age=28800`);
+      return reply(200, publicUser(u));
+    };
     if (p.startsWith("/admin") && (!user || user.role !== "Admin"))
       return fail(user ? 403 : 401, "Administrator access required.");
     if (await payments.handle({ p, method, body, raw, req, user, reply, fail }))
@@ -714,18 +726,22 @@ const server = http.createServer(async (req, res) => {
         return fail(401, "Invalid email or password.");
       if (u.disabled)
         return fail(403, "This account has been turned off. Please contact the store.");
-      db.prepare("UPDATE users SET last_login=? WHERE id=?").run(new Date().toISOString(), u.id);
-      const t = randomBytes(32).toString("hex");
-      db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
-        t,
-        u.id,
-        Date.now() + 8 * 3600000,
-      );
-      res.setHeader(
-        "Set-Cookie",
-        `zouba.dev=${t}; ${cookieFlags}; Max-Age=28800`,
-      );
-      return reply(200, publicUser(u));
+      return startSession(u);
+    }
+    if (p === "/auth/options" && method === "GET")
+      return reply(200, { googleClientId: userAdmin.signInConfig().googleClientId });
+    if (p === "/auth/google" && method === "POST") {
+      const clientId = userAdmin.signInConfig().googleClientId;
+      if (!clientId) return fail(404, "Google sign-in is not turned on for this store.");
+      let profile;
+      try {
+        profile = await verifyGoogle(body.credential, clientId);
+      } catch (e) {
+        console.error("Google sign-in refused:", e.message);
+        return fail(401, "Google sign-in didn't work. Please try again.");
+      }
+      const found = userAdmin.googleAccount(profile);
+      return found.error ? fail(...found.error) : startSession(found.user);
     }
     if (p === "/auth/me")
       return user ? reply(200, publicUser(user)) : fail(401, "Please sign in.");

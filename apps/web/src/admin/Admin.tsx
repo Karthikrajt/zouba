@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./admin.css";
+import { GoogleButton } from "../google";
 import {
   type Category,
   type Order,
@@ -431,6 +432,7 @@ function SignIn({
         <img src={logo} alt="ZOUBA" className="ad-auth-logo" />
         <h1>Sign in to Studio</h1>
         <p>Manage your products, orders and store settings.</p>
+        <GoogleButton onSignedIn={onSignedIn} onError={setError} />
         <label className="ad-field">
           <span>Email</span>
           <input name="email" type="email" autoComplete="username" required />

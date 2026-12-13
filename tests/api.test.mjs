@@ -5,8 +5,22 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
+import { createSign, generateKeyPairSync, randomUUID } from "node:crypto";
+import http from "node:http";
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
+// Stands in for Google's published signing keys, so Google sign-in tests never contact Google.
+const google = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const certs = http.createServer((_, res) =>
+  res.end(JSON.stringify({ keys: [{ ...google.publicKey.export({ format: "jwk" }), kid: "test", alg: "RS256" }] })),
+);
+await new Promise((r) => certs.listen(5088, "127.0.0.1", r));
+const GOOGLE_CLIENT = "1234567890-abcdefgh12345678.apps.googleusercontent.com";
+const googleToken = (claims) => {
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const head = b64({ alg: "RS256", kid: "test" }) + "." +
+    b64({ iss: "https://accounts.google.com", aud: GOOGLE_CLIENT, email_verified: true, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 600, ...claims });
+  return head + "." + createSign("RSA-SHA256").update(head).sign(google.privateKey).toString("base64url");
+};
 const dir = mkdtempSync(path.join(os.tmpdir(), "zouba-test-"));
 const env = {
   ...process.env,
@@ -14,6 +28,7 @@ const env = {
   PORT: "5089",
   // Lets the cash tests send their extra orders from a separate forwarded address.
   ZOUBA_TRUST_PROXY: "1",
+  ZOUBA_GOOGLE_CERTS_URL: "http://127.0.0.1:5088/certs",
   ZOUBA_ADMIN_EMAIL: "admin@example.test",
   ZOUBA_ADMIN_PASSWORD: randomUUID() + randomUUID(),
 };
@@ -670,5 +685,49 @@ await test("user management: admin-only, never leaks hashes, and keeps an admini
   assert.equal((await put(second.data.id, { role: "Customer" })).status, 200);
 });
 
+await test("Google sign-in: off by default, creates customers, links existing accounts", async () => {
+  const ip = { "X-Forwarded-For": "10.8.8.8" };
+  const google = (claims) => req("/auth/google", { method: "POST", headers: ip, body: { credential: googleToken(claims) } });
+  assert.deepEqual((await req("/auth/options")).data, { googleClientId: "" });
+  assert.equal((await google({ sub: "g-1", email: "new@gmail.com" })).status, 404, "off until configured");
+
+  const setId = (googleClientId, cookie = adminCookie) => req("/admin/sign-in", { method: "PUT", cookie, body: { googleClientId } });
+  assert.equal((await setId(GOOGLE_CLIENT, customerCookie)).status, 403);
+  assert.equal((await setId("not-a-client-id")).status, 400);
+  assert.equal((await setId(GOOGLE_CLIENT)).status, 200);
+  assert.deepEqual((await req("/auth/options")).data, { googleClientId: GOOGLE_CLIENT });
+
+  // A new Google user becomes a customer and is signed in.
+  const fresh = await google({ sub: "g-1", email: "New.Shopper@gmail.com", name: "New Shopper" });
+  assert.equal(fresh.status, 200);
+  assert.deepEqual(fresh.data, { name: "New Shopper", email: "new.shopper@gmail.com", role: "Customer" });
+  assert.equal((await req("/auth/me", { cookie: fresh.cookie })).data.email, "new.shopper@gmail.com");
+  assert.equal((await req("/admin/users", { cookie: fresh.cookie })).status, 403);
+  // Signing in again finds the same account.
+  assert.equal((await google({ sub: "g-1", email: "new.shopper@gmail.com" })).status, 200);
+
+  // An existing password account with the same email is linked, keeping its role and name.
+  const linked = await google({ sub: "g-2", email, name: "Someone Else" });
+  assert.equal(linked.status, 200);
+  assert.equal(linked.data.email, email);
+  assert.notEqual(linked.data.name, "Someone Else");
+  const users = (await req("/admin/users", { cookie: adminCookie })).data;
+  assert.equal(users.find((u) => u.email === email).google, true);
+  // ...but a different Google account claiming that email later is refused.
+  assert.equal((await google({ sub: "g-3", email })).status, 401);
+
+  // Bad tokens, unverified emails and turned-off accounts are refused.
+  assert.equal((await req("/auth/google", { method: "POST", headers: ip, body: { credential: "x.y.z" } })).status, 401);
+  assert.equal((await google({ sub: "g-4", email: "u@gmail.com", email_verified: false })).status, 401);
+  assert.equal((await google({ sub: "g-5", email: "w@gmail.com", aud: "999-zzzzzzzz.apps.googleusercontent.com" })).status, 401);
+  const id = users.find((u) => u.email === "new.shopper@gmail.com").id;
+  await req("/admin/users/" + id, { method: "PUT", cookie: adminCookie, body: { disabled: true } });
+  assert.equal((await google({ sub: "g-1", email: "new.shopper@gmail.com" })).status, 403);
+
+  assert.equal((await setId("")).status, 200);
+  assert.equal((await google({ sub: "g-1", email: "new.shopper@gmail.com" })).status, 404);
+});
+
 child.kill();
+certs.close();
 rmSync(dir, { recursive: true, force: true });

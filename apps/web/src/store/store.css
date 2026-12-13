@@ -4889,3 +4889,29 @@ main.is-home {
     animation: none;
   }
 }
+
+/* "Continue with Google" (store and Studio sign-in) */
+.google-signin {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.google-signin-button {
+  min-height: 44px;
+  display: flex;
+  justify-content: center;
+}
+.google-signin-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: #77706a;
+  margin: 0 0 4px;
+}
+.google-signin-or::before,
+.google-signin-or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid #e6dfd7;
+}

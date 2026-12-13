@@ -25,6 +25,9 @@ Base path `/api`. JSON camelCase. For mutations send `Content-Type: application/
 | GET | /admin/customers | Admin | Customer accounts with order count, paid total, latest phone and address; never password data |
 | GET/POST | /admin/users | Admin | List every account (role, active, created, last sign-in; never password data) / add one: `name`, `email`, `role` (`Admin` or `Customer`), `password` (14+ characters for Admin, 12+ for Customer) |
 | PUT | /admin/users/{id} | Admin | Change `name`, `role` or `disabled`. Not your own role or status, not the hosting-settings administrator, and never the last active administrator. A role or status change signs the account out |
+| GET | /auth/options | Public | `{ googleClientId }`: empty when Google sign-in is off |
+| POST | /auth/google | Public | `{ credential }`: a Google ID token from Google Identity Services. Checked against Google's signing keys, this store's client ID, expiry and a Google-verified email. Signs in the account with that Google ID or email, or creates a customer. 404 when off, 401 for a bad token, 403 for a turned-off account. Rate-limited like other sign-ins |
+| GET/PUT | /admin/sign-in | Admin | `{ googleClientId }` (a `…apps.googleusercontent.com` web client ID; blank turns Google sign-in off) |
 | PUT | /admin/users/{id}/password | Admin | Set a new `password` and sign the account out (your own other sessions only, when it's you) |
 | GET/POST | /admin/categories | Admin | List categories (with product counts) / create one: name, optional SKU prefix and cover image |
 | PUT | /admin/categories | Admin | Rename (`from`, `to`) and optionally change `prefix` or `image`; renames products too |

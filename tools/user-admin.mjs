@@ -7,6 +7,7 @@
  * (ZOUBA_BOOTSTRAP_ADMIN) is managed there, not here.
  */
 import { randomBytes, randomUUID } from "node:crypto";
+import { googleClientIdRe } from "./google-auth.mjs";
 
 export const ROLES = ["Admin", "Customer"];
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -19,6 +20,9 @@ export function migrateUsers(db) {
   if (!have.has("disabled")) db.exec("ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0");
   if (!have.has("created_at")) db.exec("ALTER TABLE users ADD COLUMN created_at TEXT");
   if (!have.has("last_login")) db.exec("ALTER TABLE users ADD COLUMN last_login TEXT");
+  // Google's permanent account id, once someone has signed in with Google.
+  if (!have.has("google_sub")) db.exec("ALTER TABLE users ADD COLUMN google_sub TEXT");
+  db.exec("CREATE TABLE IF NOT EXISTS sign_in(id INTEGER PRIMARY KEY,data TEXT NOT NULL)");
   db.exec(
     "CREATE TABLE IF NOT EXISTS user_audit(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,target TEXT NOT NULL,event TEXT NOT NULL,created_at TEXT NOT NULL)",
   );
@@ -53,6 +57,7 @@ export function createUserAdmin(db, hash, { managedEmail = "" } = {}) {
     lastLogin: u.last_login || null,
     you: u.id === me.id,
     managed: managed(u.email),
+    google: !!u.google_sub,
   });
   const find = (id) => db.prepare("SELECT * FROM users WHERE id=?").get(id);
   const checkPassword = (password, role) => {
@@ -61,8 +66,47 @@ export function createUserAdmin(db, hash, { managedEmail = "" } = {}) {
     return "";
   };
 
+  const signInConfig = () => {
+    const row = db.prepare("SELECT data FROM sign_in WHERE id=1").get();
+    return { googleClientId: "", ...(row ? JSON.parse(row.data) : {}) };
+  };
+
+  /**
+   * Finds or creates the account for a verified Google profile.
+   * Returns { user } or { error: [status, message] }.
+   */
+  function googleAccount({ sub, email, name }) {
+    let u = db.prepare("SELECT * FROM users WHERE google_sub=?").get(sub);
+    if (!u) {
+      u = db.prepare("SELECT * FROM users WHERE email=?").get(email);
+      // The address now belongs to a different Google account than the one linked before.
+      if (u?.google_sub && u.google_sub !== sub)
+        return { error: [401, "This email is linked to a different Google account."] };
+      if (u) db.prepare("UPDATE users SET google_sub=? WHERE id=?").run(sub, u.id);
+      else {
+        // Google accounts get a random password nobody knows; they sign in with Google.
+        const id = insertUser(db, hash, { email, name, password: randomBytes(32).toString("hex"), role: "Customer" });
+        db.prepare("UPDATE users SET google_sub=? WHERE id=?").run(sub, id);
+        audit(id, id, "user_created_google");
+      }
+      u = db.prepare("SELECT * FROM users WHERE google_sub=?").get(sub);
+    }
+    if (u.disabled) return { error: [403, "This account has been turned off. Please contact the store."] };
+    return { user: u };
+  }
+
   /** Returns true when it answered the request. `user` is a signed-in administrator. */
   function handle({ p, method, body, user, token, reply, fail }) {
+    if (p === "/admin/sign-in" && method === "GET") return reply(200, signInConfig()), true;
+    if (p === "/admin/sign-in" && method === "PUT") {
+      const googleClientId = String(body.googleClientId ?? "").trim();
+      if (googleClientId && !googleClientIdRe.test(googleClientId))
+        return fail(400, "The client ID looks like 1234567890-abc123.apps.googleusercontent.com."), true;
+      const next = { ...signInConfig(), googleClientId };
+      db.prepare("INSERT INTO sign_in VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data").run(JSON.stringify(next));
+      audit(user.id, "store", googleClientId ? "google_sign_in_set" : "google_sign_in_off");
+      return reply(200, next), true;
+    }
     if (p === "/admin/users" && method === "GET")
       return (
         reply(
@@ -130,5 +174,5 @@ export function createUserAdmin(db, hash, { managedEmail = "" } = {}) {
     } else if (name !== target.name) audit(user.id, target.id, "user_renamed");
     return reply(200, view(find(target.id), user)), true;
   }
-  return { handle };
+  return { handle, signInConfig, googleAccount };
 }

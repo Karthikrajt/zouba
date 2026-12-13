@@ -8,6 +8,7 @@ import "@fontsource/cormorant-garamond/400-italic.css";
 import "@fontsource/cormorant-garamond/500-italic.css";
 import "@fontsource-variable/manrope";
 import "./store/store.css";
+import { GoogleButton } from "./google";
 import { contentOf, textOf } from "./AdminConfiguration";
 import { openRazorpay, type PaymentOptions } from "./razorpay";
 import {
@@ -1143,6 +1144,13 @@ function Account({
                 ? "Account assistance"
                 : "Sign in"}
           </h2>
+          {mode !== "recovery" && (
+            <GoogleButton
+              onSignedIn={setUser}
+              onError={setError}
+              divider={mode === "register" ? "or create one with your email" : "or sign in with your email"}
+            />
+          )}
           {mode === "register" && (
             <label>
               Your name
