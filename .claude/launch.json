@@ -1,0 +1,38 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "zouba-dev",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": [
+        "PATH=/opt/homebrew/opt/node@24/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        "ZOUBA_DEV_ORIGIN=http://localhost:5174",
+        "PORT=5080",
+        "npm",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5174",
+        "--strictPort"
+      ],
+      "port": 5174,
+      "url": "http://localhost:5174"
+    },
+    {
+      "name": "zouba-preview-dist",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": [
+        "PATH=/opt/homebrew/opt/node@24/bin:/opt/homebrew/bin:/usr/bin:/bin",
+        "serve",
+        "-s",
+        "apps/web/dist",
+        "-l",
+        "5190",
+        "--no-clipboard"
+      ],
+      "port": 5190,
+      "url": "http://localhost:5190"
+    }
+  ]
+}

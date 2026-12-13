@@ -1,0 +1,30 @@
+{
+  "name": "zouba",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite apps/web --config apps/web/vite.config.ts --host 0.0.0.0",
+    "build": "npm run build --prefix apps/web",
+    "test": "node --test tests/*.test.mjs",
+    "build:preview": "VITE_PREVIEW=1 npm run build --prefix apps/web",
+    "start": "node tools/dev-api.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "5.2.6",
+    "@fontsource/cormorant-garamond": "5.2.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "0.170.0",
+    "typescript": "^5.8.0",
+    "vite": "^6.3.0"
+  },
+  "engines": {
+    "node": ">=22.13 <25"
+  }
+}

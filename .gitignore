@@ -1,0 +1,13 @@
+**/node_modules/
+**/dist/
+**/bin/
+**/obj/
+.env
+*.log
+apps/api/wwwroot/
+.local/
+**/.keys/
+# macOS and local tool state
+.DS_Store
+.netlify/
+.claude/settings.local.json
