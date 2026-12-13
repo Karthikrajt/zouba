@@ -33,6 +33,7 @@ import {
 } from "./ui";
 import { OrderDetail, OrdersList } from "./Orders";
 import { CustomerDetail, CustomersList } from "./Customers";
+import { UsersPage } from "./Users";
 import {
   Categories,
   Inventory,
@@ -66,6 +67,7 @@ const nav: { group: string; items: [id: string, label: string][] }[] = [
       ["overview", "Overview"],
       ["orders", "Orders"],
       ["customers", "Customers"],
+      ["users", "Users"],
       ["products", "Products"],
       ["inventory", "Inventory"],
       ["categories", "Categories"],
@@ -84,12 +86,13 @@ const nav: { group: string; items: [id: string, label: string][] }[] = [
 const intro: Record<string, string> = {
   orders: "Confirm, fulfil and track every order request.",
   customers: "Everyone who has registered, with their contact details and orders.",
+  users: "Accounts that can sign in: add administrators, change roles, turn accounts off and set new passwords.",
   products: "Your catalogue: pricing, visibility and product details.",
   inventory: "Keep stock levels accurate so customers only buy what you have.",
   categories: "How products are grouped across the storefront.",
   reports: "Sales and order figures from your recorded orders.",
   payments: "How customers pay, and your Razorpay credentials.",
-  marketing: "Facebook and Instagram ads: product catalogue, Meta Pixel and Conversions API.",
+  marketing: "Facebook and Instagram ads (catalogue, Pixel, Conversions API) and Google Analytics.",
   settings: "Branding, homepage, contact details, shipping and policies.",
 };
 
@@ -220,6 +223,7 @@ export function Admin({
     );
   else if (section === "customers")
     body = sub ? <CustomerDetail id={sub} data={data} /> : <CustomersList data={data} />;
+  else if (section === "users") body = <UsersPage notify={notify} />;
   else if (section === "products")
     body = sub ? (
       <ProductEditor

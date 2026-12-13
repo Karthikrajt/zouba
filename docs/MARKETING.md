@@ -36,10 +36,16 @@ Studio → **Marketing** connects the store to Meta so you can run ads on Facebo
 | InitiateCheckout | Opening checkout |
 | Purchase | Cash on delivery and manual orders: when placed. Online payments: when Razorpay confirms the payment. |
 
-## Privacy
-Once a Pixel ID is saved, shoppers see a cookie choice the first time they visit. Nothing is sent to Meta for shoppers who decline.
+## 3. Google Analytics
+1. In Google Analytics, create a GA4 property with a web data stream for `https://zouba.in`.
+2. Copy the stream's **Measurement ID** (`G-…`) into Studio → Marketing → Google Analytics and save.
+3. The store sends `page_view` (each `#/` page as an ordinary path, e.g. `/product/12`), `view_item`, `add_to_cart`, `begin_checkout` and `purchase` (order number as `transaction_id`, value in INR). Studio pages are never measured.
+4. Check it in Google Analytics → Reports → Realtime after accepting cookies on the store.
 
-For purchases, the server sends the email and phone number **SHA-256 hashed**, as Meta requires. It also sends the shopper's IP address, browser details and Meta's `_fbp`/`_fbc` cookies. Mention Meta advertising in your privacy policy (Studio → Settings → Policies) before running ads.
+## Privacy
+Once a Pixel ID or a Google Analytics ID is saved, shoppers see a cookie choice the first time they visit. Its wording names the tools in use. Nothing is sent to Meta or Google for shoppers who decline, and Google's script isn't even loaded.
+
+For purchases, the server sends the email and phone number **SHA-256 hashed**, as Meta requires. It also sends the shopper's IP address, browser details and Meta's `_fbp`/`_fbc` cookies. Mention Meta advertising and Google Analytics in your privacy policy (Studio → Settings → Policies) before running ads.
 
 ## Limits
 - The store uses `#/` page addresses. Meta can link to them, but it cannot read product details from the pages themselves. The catalogue feed provides those details.

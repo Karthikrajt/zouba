@@ -27,4 +27,4 @@ The local fallback's SQLite schema/auth implementation is different from ASP.NET
 
 ## Node API only (December 2026)
 
-Uploads (with small and catalogue copies), managed categories with SKU prefixes, the Customers list, cash-received recording, guest checkout, the Meta catalogue feed, Pixel and Conversions API are implemented in the Node API (`tools/dev-api.mjs`), which the hosted test store runs. The ASP.NET/PostgreSQL backend in `apps/api` has not been updated for them.
+Uploads (with small and catalogue copies), managed categories with SKU prefixes, the Customers list, cash-received recording, guest checkout, the Meta catalogue feed, Pixel and Conversions API, Google Analytics, and Studio user management are implemented in the Node API (`tools/dev-api.mjs`), which the hosted test store runs. The ASP.NET/PostgreSQL backend in `apps/api` has not been updated for them.

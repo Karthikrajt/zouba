@@ -816,6 +816,7 @@ type MarketingConfig = {
   tokenConfigured: boolean;
   testEventCode: string;
   includeDemoInFeed: boolean;
+  gaId: string;
 };
 /** Meta (Facebook/Instagram): product catalogue feed, Pixel and Conversions API. */
 export function MarketingConfiguration() {
@@ -885,6 +886,7 @@ export function MarketingConfiguration() {
                 clearToken: d.get("clearToken") === "on",
                 testEventCode: String(d.get("testEventCode") || ""),
                 includeDemoInFeed: d.get("includeDemoInFeed") === "on",
+                gaId: String(d.get("gaId") || ""),
               });
               f.reset();
               await load();
@@ -935,6 +937,20 @@ export function MarketingConfiguration() {
                 <small>Keep off for real ads: demo products use stock photos of jewellery you don't sell.</small>
               </span>
             </label>
+          </Section>
+          <Section
+            id="mk-ga"
+            title="Google Analytics"
+            intro="See visitors, popular pages and sales in Google Analytics 4. In Google Analytics, go to Admin → Data streams → your web stream and copy the Measurement ID. It loads only for shoppers who accept cookies, and Studio pages are never measured."
+          >
+            <div className="ad-fields-2">
+              <Field label="Measurement ID" hint="Starts with G-, e.g. G-AB12CD34EF. Leave blank to turn Google Analytics off.">
+                <input name="gaId" defaultValue={config.gaId} className="ad-mono" placeholder="G-" autoCapitalize="characters" />
+              </Field>
+            </div>
+            <p className="ad-note">
+              Page views, product views, add to bag, checkout and purchases (with order number and value in INR) are sent.
+            </p>
           </Section>
           <div className="ad-row end">
             <button

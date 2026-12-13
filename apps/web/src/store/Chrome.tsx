@@ -4,7 +4,7 @@ import { assetOf, textOf } from "../AdminConfiguration";
 import { useStore, useWishlist } from "./context";
 import { Icon, cssVar, shopHref, useCollections } from "./ui";
 import { reducedMotion } from "./motion";
-import { setAdsConsent, useAdsConsent } from "./meta";
+import { measurementTools, setAdsConsent, useAdsConsent } from "./meta";
 
 export const navLinks: [label: string, href: string, active: (r: string) => boolean][] = [
   ["Home", "#/", (r) => r === "/"],
@@ -147,14 +147,22 @@ export function Header({
   );
 }
 
-/** Asks once before any ads measurement (Meta Pixel) starts. Hidden when the store has no Pixel. */
+/** What the banner says, depending on which tools the store has set up. */
+function consentText() {
+  const { meta, ga } = measurementTools();
+  if (meta && ga) return "We use cookies to understand how visitors use our store (Google Analytics) and to measure our ads on Facebook and Instagram.";
+  if (ga) return "We use cookies to understand how visitors use our store (Google Analytics).";
+  return "We use cookies to measure our ads on Facebook and Instagram.";
+}
+
+/** Asks once before any measurement (Meta Pixel, Google Analytics) starts. Hidden when neither is set up. */
 export function ConsentBanner() {
   const state = useAdsConsent();
   if (state !== "ask") return null;
   return (
     <div className="consent" role="dialog" aria-label="Cookie choice">
       <p>
-        We use cookies to measure our ads on Facebook and Instagram. You can shop either way.{" "}
+        {consentText()} You can shop either way.{" "}
         <a href="#/policy/privacy">Privacy policy</a>
       </p>
       <div className="consent-actions">

@@ -9,7 +9,9 @@ import { seal, unseal } from "./payment-core.mjs";
 export const GRAPH_VERSION = "v27.0";
 /** Events the browser may ask the server to report. Purchase is only ever sent by the server. */
 export const BROWSER_EVENTS = ["PageView", "ViewContent", "AddToCart", "InitiateCheckout"];
-const defaults = { pixelId: "", accessToken: "", testEventCode: "", includeDemoInFeed: false };
+const defaults = { pixelId: "", accessToken: "", testEventCode: "", includeDemoInFeed: false, gaId: "" };
+/** A Google Analytics 4 measurement ID, e.g. G-AB12CD34EF. */
+export const gaIdRe = /^G-[A-Z0-9]{4,16}$/;
 
 const sha256 = (v) => createHash("sha256").update(v).digest("hex");
 /** Meta: trim and lowercase emails before hashing. */
@@ -165,8 +167,11 @@ export function createMarketing(db, key, { fetcher = fetch, log = console.error 
   return {
     read,
     send,
-    /** Safe for anyone: the pixel id is public by design. */
-    publicConfig: () => ({ pixelId: read().pixelId }),
+    /** Safe for anyone: the pixel and measurement ids are public by design. */
+    publicConfig: () => {
+      const c = read();
+      return { pixelId: c.pixelId, gaId: c.gaId || "" };
+    },
     adminView: () => {
       const c = read();
       return {
@@ -174,6 +179,7 @@ export function createMarketing(db, key, { fetcher = fetch, log = console.error 
         tokenConfigured: !!c.accessToken,
         testEventCode: c.testEventCode,
         includeDemoInFeed: c.includeDemoInFeed,
+        gaId: c.gaId || "",
       };
     },
     /** Blank token keeps the saved one; clearToken removes it. Throws a message on bad input. */
@@ -184,12 +190,16 @@ export function createMarketing(db, key, { fetcher = fetch, log = console.error 
       const testEventCode = String(input.testEventCode ?? "").trim();
       if (testEventCode && !/^[A-Za-z0-9]{1,40}$/.test(testEventCode)) throw Error("Test event code should be letters and digits, e.g. TEST12345.");
       if (typeof input.includeDemoInFeed !== "boolean") throw Error("Choose whether demo products go in the catalogue.");
+      // Older clients don't send it: keep the saved one.
+      const gaId = input.gaId === undefined ? c.gaId || "" : String(input.gaId).trim().toUpperCase();
+      if (gaId && !gaIdRe.test(gaId)) throw Error("The Google Analytics measurement ID looks like G-AB12CD34EF.");
       const token = typeof input.accessToken === "string" ? input.accessToken.trim() : "";
       if (token.length > 1024 || /\s/.test(token)) throw Error("That access token doesn't look right.");
       const next = {
         pixelId,
         testEventCode,
         includeDemoInFeed: input.includeDemoInFeed,
+        gaId,
         accessToken: input.clearToken === true ? "" : token || c.accessToken,
       };
       db.prepare(

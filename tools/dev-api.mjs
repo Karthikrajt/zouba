@@ -1,4 +1,5 @@
 /** Local development fallback only. Production API is apps/api (ASP.NET/PostgreSQL). */
+import { createUserAdmin, insertUser, migrateUsers } from "./user-admin.mjs";
 import http from "node:http";
 import { createPayments, loadConfigKey } from "./payment-routes.mjs";
 import {
@@ -43,6 +44,7 @@ mkdirSync(uploadDir, { recursive: true });
 db.exec(
   `PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY,sku TEXT UNIQUE NOT NULL,data TEXT NOT NULL);CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,name TEXT NOT NULL,hash TEXT NOT NULL,salt TEXT NOT NULL,role TEXT NOT NULL);CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,customer_id TEXT NOT NULL,request_id TEXT UNIQUE NOT NULL,data TEXT NOT NULL);CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY,data TEXT NOT NULL);CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id TEXT NOT NULL,expires INTEGER NOT NULL);CREATE TABLE IF NOT EXISTS categories(name TEXT PRIMARY KEY,data TEXT NOT NULL);`,
 );
+migrateUsers(db);
 // A store with no products gets the stock-photo demo listings, unless ZOUBA_DEMO_PRODUCTS=0:
 // a live store then starts empty, and removing its last product never brings the demos back.
 if (
@@ -74,15 +76,7 @@ if (process.argv.includes("--create-admin")) {
     throw Error(
       "Provide ZOUBA_ADMIN_EMAIL and ZOUBA_ADMIN_PASSWORD (14+ characters)",
     );
-  const salt = randomBytes(16).toString("hex");
-  db.prepare("INSERT INTO users VALUES(?,?,?,?,?,?)").run(
-    randomUUID(),
-    email,
-    "Store administrator",
-    hash(password, salt),
-    salt,
-    "Admin",
-  );
+  insertUser(db, hash, { email, name: "Store administrator", password, role: "Admin" });
   console.log("Administrator created.");
   process.exit(0);
 }
@@ -103,7 +97,7 @@ if (process.argv.includes("--reset-admin-password")) {
     process.exit(1);
   }
   const salt = randomBytes(16).toString("hex");
-  db.prepare("UPDATE users SET hash=?,salt=? WHERE id=?").run(
+  db.prepare("UPDATE users SET hash=?,salt=?,disabled=0 WHERE id=?").run(
     hash(password, salt),
     salt,
     admin.id,
@@ -124,21 +118,15 @@ if (
     console.error("ZOUBA_BOOTSTRAP_ADMIN skipped: password needs 14+ characters.");
   else {
     const existing = db
-      .prepare("SELECT id, hash, salt, role FROM users WHERE email=?")
+      .prepare("SELECT id, hash, salt, role, disabled FROM users WHERE email=?")
       .get(email);
     const salt = randomBytes(16).toString("hex");
     if (!existing) {
-      db.prepare("INSERT INTO users VALUES(?,?,?,?,?,?)").run(
-        randomUUID(),
-        email,
-        "Store administrator",
-        hash(password, salt),
-        salt,
-        "Admin",
-      );
+      insertUser(db, hash, { email, name: "Store administrator", password, role: "Admin" });
       console.log("Administrator created from ZOUBA_BOOTSTRAP_ADMIN settings.");
     } else if (
       existing.role !== "Admin" ||
+      existing.disabled ||
       !timingSafeEqual(
         Buffer.from(hash(password, existing.salt), "hex"),
         Buffer.from(existing.hash, "hex"),
@@ -146,7 +134,7 @@ if (
     ) {
       // The hosting settings are the source of truth: a changed password (or role) is applied
       // on restart, and that account's existing sessions are signed out.
-      db.prepare("UPDATE users SET hash=?, salt=?, role='Admin' WHERE id=?").run(
+      db.prepare("UPDATE users SET hash=?, salt=?, role='Admin', disabled=0 WHERE id=?").run(
         hash(password, salt),
         salt,
         existing.id,
@@ -301,6 +289,11 @@ async function receiveUpload(req, of = "", variant = "sm") {
   return { path: "/uploads/" + name, kind: kind.kind, size };
 }
 const marketing = createMarketing(db, loadConfigKey(root));
+// The hosting-settings administrator is managed there, so Studio can't lock it out.
+const userAdmin = createUserAdmin(db, hash, {
+  managedEmail:
+    process.env.ZOUBA_BOOTSTRAP_ADMIN === "1" ? process.env.ZOUBA_ADMIN_EMAIL?.trim().toLowerCase() || "" : "",
+});
 /** Reports a purchase to Meta, if the shopper allowed ads measurement when ordering. */
 function reportPurchase(order) {
   if (!order.tracking) return;
@@ -476,7 +469,7 @@ const server = http.createServer(async (req, res) => {
           .get(token, Date.now())
       : null;
     const user = session
-      ? db.prepare("SELECT * FROM users WHERE id=?").get(session.user_id)
+      ? db.prepare("SELECT * FROM users WHERE id=? AND disabled=0").get(session.user_id)
       : null;
     let body = {};
     let raw = "";
@@ -703,15 +696,7 @@ const server = http.createServer(async (req, res) => {
         );
       if (db.prepare("SELECT id FROM users WHERE email=?").get(email))
         return fail(409, "Unable to register. Try signing in.");
-      const salt = randomBytes(16).toString("hex");
-      db.prepare("INSERT INTO users VALUES(?,?,?,?,?,?)").run(
-        randomUUID(),
-        email,
-        name,
-        hash(password, salt),
-        salt,
-        "Customer",
-      );
+      insertUser(db, hash, { email, name, password, role: "Customer" });
       return reply(200, { message: "Account created. Please sign in." });
     }
     if (p === "/auth/login" && method === "POST") {
@@ -727,6 +712,9 @@ const server = http.createServer(async (req, res) => {
       );
       if (!u || !timingSafeEqual(candidate, Buffer.from(u.hash, "hex")))
         return fail(401, "Invalid email or password.");
+      if (u.disabled)
+        return fail(403, "This account has been turned off. Please contact the store.");
+      db.prepare("UPDATE users SET last_login=? WHERE id=?").run(new Date().toISOString(), u.id);
       const t = randomBytes(32).toString("hex");
       db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
         t,
@@ -1071,6 +1059,7 @@ const server = http.createServer(async (req, res) => {
       db.prepare("DELETE FROM categories WHERE name=?").run(name);
       return reply(200, {});
     }
+    if (userAdmin.handle({ p, method, body, user, token, reply, fail })) return;
     if (p === "/admin/customers" && method === "GET") {
       const allOrders = db
         .prepare("SELECT data FROM orders")

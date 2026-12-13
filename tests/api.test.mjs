@@ -572,7 +572,7 @@ await test("marketing settings are admin-only, validated and never return the to
   assert.ok(!JSON.stringify(saved.data).includes("secret-fixture"));
   const kept = await req("/admin/marketing", { method: "PUT", cookie: adminCookie, body: { pixelId: "123456789012345", accessToken: "", includeDemoInFeed: false } });
   assert.equal(kept.data.tokenConfigured, true, "blank keeps the saved token");
-  assert.deepEqual((await req("/marketing/config")).data, { pixelId: "123456789012345" });
+  assert.deepEqual((await req("/marketing/config")).data, { pixelId: "123456789012345", gaId: "" });
   // Remove the token before tracking checks, so the tests never contact Meta.
   const cleared = await req("/admin/marketing", { method: "PUT", cookie: adminCookie, body: { pixelId: "123456789012345", clearToken: true, includeDemoInFeed: false } });
   assert.equal(cleared.data.tokenConfigured, false);
@@ -582,6 +582,92 @@ await test("marketing settings are admin-only, validated and never return the to
   assert.equal((await req("/track", { method: "POST", body: { ...event, consent: true, event: "Purchase" } })).status, 400);
   assert.equal((await req("/track", { method: "POST", body: { ...event, consent: true } })).status, 202);
   await req("/admin/marketing", { method: "PUT", cookie: adminCookie, body: { pixelId: "", includeDemoInFeed: false } });
+});
+
+await test("Google Analytics measurement ID is validated, public and kept by older clients", async () => {
+  const base = { pixelId: "", includeDemoInFeed: false };
+  assert.equal((await req("/admin/marketing", { method: "PUT", cookie: adminCookie, body: { ...base, gaId: "UA-1234-1" } })).status, 400);
+  const saved = await req("/admin/marketing", { method: "PUT", cookie: adminCookie, body: { ...base, gaId: " g-ab12cd34ef " } });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.gaId, "G-AB12CD34EF");
+  assert.deepEqual((await req("/marketing/config")).data, { pixelId: "", gaId: "G-AB12CD34EF" });
+  // A save without the field (an older Studio) keeps it.
+  await req("/admin/marketing", { method: "PUT", cookie: adminCookie, body: base });
+  assert.equal((await req("/marketing/config")).data.gaId, "G-AB12CD34EF");
+  await req("/admin/marketing", { method: "PUT", cookie: adminCookie, body: { ...base, gaId: "" } });
+  assert.equal((await req("/marketing/config")).data.gaId, "");
+});
+await test("user management: admin-only, never leaks hashes, and keeps an administrator", async () => {
+  const ip = { "X-Forwarded-For": "10.9.9.9" };
+  assert.equal((await req("/admin/users")).status, 401);
+  assert.equal((await req("/admin/users", { cookie: customerCookie })).status, 403);
+  const list = await req("/admin/users", { cookie: adminCookie });
+  assert.equal(list.status, 200);
+  assert.ok(!/"(hash|salt)"/.test(JSON.stringify(list.data)));
+  const me = list.data.find((u) => u.you);
+  assert.equal(me.email, "admin@example.test");
+  assert.equal(me.role, "Admin");
+  assert.ok(list.data.some((u) => u.email === email && u.role === "Customer"));
+
+  // Adding: validation, password length by role, duplicates.
+  const staffPassword = randomUUID();
+  const add = (body) => req("/admin/users", { method: "POST", cookie: adminCookie, body });
+  assert.equal((await add({ name: "Staff", email: "bad", role: "Admin", password: staffPassword })).status, 400);
+  assert.equal((await add({ name: "Staff", email: "staff@example.test", role: "Owner", password: staffPassword })).status, 400);
+  assert.equal((await add({ name: "Staff", email: "staff@example.test", role: "Admin", password: "thirteen-char" })).status, 400);
+  const staff = await add({ name: "Staff", email: "Staff@Example.test", role: "Admin", password: staffPassword });
+  assert.equal(staff.status, 200);
+  assert.equal(staff.data.email, "staff@example.test");
+  assert.equal((await add({ name: "Again", email: "staff@example.test", role: "Customer", password: staffPassword })).status, 409);
+
+  // The new administrator can sign in and open Studio.
+  const login = await req("/auth/login", { method: "POST", headers: ip, body: { email: "staff@example.test", password: staffPassword } });
+  assert.equal(login.status, 200);
+  assert.equal((await req("/admin/users", { cookie: login.cookie })).status, 200);
+
+  // Safeguards: not your own access; at least one active administrator.
+  const put = (id, body, cookie = adminCookie) => req("/admin/users/" + id, { method: "PUT", cookie, body });
+  assert.equal((await put(me.id, { disabled: true })).status, 400);
+  assert.equal((await put(me.id, { role: "Customer" })).status, 400);
+  assert.equal((await put(me.id, { name: "Owner" })).data.name, "Owner", "renaming yourself is fine");
+  assert.equal((await put(randomUUID(), { name: "x" })).status, 404);
+
+  // Turning an account off signs it out and blocks sign-in; turning it on restores it.
+  assert.equal((await put(staff.data.id, { disabled: true })).data.disabled, true);
+  assert.equal((await req("/admin/users", { cookie: login.cookie })).status, 401, "signed out");
+  const blocked = await req("/auth/login", { method: "POST", headers: ip, body: { email: "staff@example.test", password: staffPassword } });
+  assert.equal(blocked.status, 403);
+  assert.equal((await put(staff.data.id, { disabled: false })).data.disabled, false);
+
+  // Demoting to customer removes Studio access.
+  const again = await req("/auth/login", { method: "POST", headers: ip, body: { email: "staff@example.test", password: staffPassword } });
+  assert.equal((await put(staff.data.id, { role: "Customer" })).data.role, "Customer");
+  assert.equal((await req("/auth/me", { cookie: again.cookie })).status, 401, "role change signs out");
+  const asCustomer = await req("/auth/login", { method: "POST", headers: ip, body: { email: "staff@example.test", password: staffPassword } });
+  assert.equal((await req("/admin/users", { cookie: asCustomer.cookie })).status, 403);
+
+  // Setting a password: length by role, and the old one stops working.
+  const pw = (id, password) => req("/admin/users/" + id + "/password", { method: "PUT", cookie: adminCookie, body: { password } });
+  assert.equal((await pw(staff.data.id, "short")).status, 400);
+  const fresh = randomUUID();
+  assert.equal((await pw(staff.data.id, fresh)).status, 200);
+  assert.equal((await req("/auth/me", { cookie: asCustomer.cookie })).status, 401);
+  assert.equal((await req("/auth/login", { method: "POST", headers: ip, body: { email: "staff@example.test", password: staffPassword } })).status, 401);
+  assert.equal((await req("/auth/login", { method: "POST", headers: ip, body: { email: "staff@example.test", password: fresh } })).status, 200);
+  // Setting your own password keeps you signed in.
+  const adminPassword = randomUUID() + "x";
+  assert.equal((await pw(me.id, adminPassword)).status, 200);
+  assert.equal((await req("/admin/users", { cookie: adminCookie })).status, 200);
+
+  // The last active administrator can't be removed by another administrator either.
+  const second = await add({ name: "Second", email: "second@example.test", role: "Admin", password: staffPassword });
+  const secondLogin = await req("/auth/login", { method: "POST", headers: ip, body: { email: "second@example.test", password: staffPassword } });
+  assert.equal((await put(me.id, { disabled: true }, secondLogin.cookie)).status, 200, "another admin remains");
+  assert.equal((await put(second.data.id, { disabled: true }, secondLogin.cookie)).status, 400, "not yourself");
+  assert.equal((await put(me.id, { disabled: false }, secondLogin.cookie)).status, 200);
+  // Turning the account off signed it out; sign back in for any later checks.
+  adminCookie = (await req("/auth/login", { method: "POST", headers: ip, body: { email: "admin@example.test", password: adminPassword } })).cookie;
+  assert.equal((await put(second.data.id, { role: "Customer" })).status, 200);
 });
 
 child.kill();

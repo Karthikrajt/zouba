@@ -4,6 +4,15 @@
 
 Create the initial administrator using the documented environment-driven command in README.md, then sign in at `/#/account` and open `/#/admin`. No shared/default administrator password exists. Customer accounts cannot access admin configuration APIs. Do not paste API secrets into chat.
 
+### Users (Studio → Users)
+
+- Lists every account with its role (Administrator or Customer), status and last sign-in.
+- **Add user** creates an administrator (password 14+ characters) or a customer (12+). Share the temporary password privately; they sign in at `/#/account`.
+- **Edit** changes the name, the role, or turns the account off. A turned-off account can't sign in and is signed out at once; its orders stay. Turning it back on restores access.
+- **Set password** sets a new password and signs that person out everywhere.
+- Safeguards: you can't change your own role or turn off your own account, the store always keeps one active administrator, and the administrator from the hosting settings (`ZOUBA_BOOTSTRAP_ADMIN`) can only be changed there. Each change is recorded in the `user_audit` table.
+- There are two roles. Every administrator has full access to Studio.
+
 ## Configurable in the admin dashboard
 
 - Products: name, SKU, category, prices, sale price, stock, primary image/gallery paths, specifications, care text, visibility and Demo flag.

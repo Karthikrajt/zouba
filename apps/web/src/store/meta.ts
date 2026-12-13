@@ -1,7 +1,8 @@
 /**
- * Meta Pixel in the browser, plus its Conversions API twin on the server (POST /api/track).
- * Nothing loads or is sent until the store has a Pixel ID and the shopper accepted ads cookies.
- * Each event carries one event id for both copies, so Meta counts it once.
+ * Measurement in the browser: the Meta Pixel (plus its Conversions API twin on the server,
+ * POST /api/track) and Google Analytics 4. Nothing loads or is sent until the store has a
+ * Pixel ID or a GA measurement ID and the shopper accepted cookies.
+ * Each Meta event carries one event id for both copies, so Meta counts it once.
  */
 import { useSyncExternalStore } from "react";
 import { api, send } from "../lib";
@@ -19,11 +20,14 @@ declare global {
   interface Window {
     fbq?: Fbq;
     _fbq?: Fbq;
+    dataLayer?: unknown[];
+    gtag?: (...args: unknown[]) => void;
   }
 }
 
 const CONSENT_KEY = "zouba-ads-consent";
 let pixelId = "";
+let gaId = "";
 let ready: Promise<void> | null = null;
 let consent: Consent = (() => {
   try {
@@ -36,11 +40,12 @@ let consent: Consent = (() => {
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
-/** Fetches the store's Pixel ID once. Events wait for it. */
+/** Fetches the store's Pixel and Google Analytics IDs once. Events wait for them. */
 export function initMeta() {
-  ready ??= api<{ pixelId: string }>("/marketing/config")
+  ready ??= api<{ pixelId: string; gaId?: string }>("/marketing/config")
     .then((c) => {
       pixelId = /^\d{5,20}$/.test(c.pixelId) ? c.pixelId : "";
+      gaId = /^G-[A-Z0-9]{4,16}$/.test(c.gaId || "") ? c.gaId! : "";
       notify();
     })
     .catch(() => {});
@@ -66,7 +71,25 @@ function loadPixel() {
   fbq("init", pixelId);
 }
 
-const measuring = () => !!pixelId && consent === "granted";
+/** Google's standard gtag.js loader. Page views are sent by track("PageView"), per hash route. */
+function loadGa() {
+  if (window.gtag || !gaId) return;
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () {
+    // gtag.js reads the arguments object itself, not an array.
+    // eslint-disable-next-line prefer-rest-params
+    window.dataLayer!.push(arguments);
+  };
+  const script = document.createElement("script");
+  script.async = true;
+  script.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(gaId);
+  document.head.appendChild(script);
+  window.gtag("js", new Date());
+  window.gtag("config", gaId, { send_page_view: false });
+}
+
+const granted = () => consent === "granted";
+const measuring = () => !!pixelId && granted();
 
 export function setAdsConsent(value: "granted" | "denied") {
   consent = value;
@@ -84,9 +107,12 @@ export function useAdsConsent() {
       listeners.add(l);
       return () => listeners.delete(l);
     },
-    () => (pixelId ? consent ?? "ask" : "off"),
+    () => (pixelId || gaId ? consent ?? "ask" : "off"),
   );
 }
+
+/** Which tools the store runs, for the cookie banner's wording. */
+export const measurementTools = () => ({ meta: !!pixelId, ga: !!gaId });
 
 /** True when an order should carry the shopper's consent, so the server reports the purchase. */
 export const adsConsentGiven = () => measuring();
@@ -101,11 +127,13 @@ const recent = new Map<string, number>();
 export function track(name: string, custom: Custom = {}, eventId = createRequestId()) {
   const key = name + "|" + (custom.content_ids || []).join(",") + "|" + location.hash;
   void initMeta().then(() => {
-    if (!measuring()) return;
+    if (!granted() || !(pixelId || gaId)) return;
     // The same event for the same items twice within 2 s is one action.
     const now = Date.now();
     if (name !== "Purchase" && now - (recent.get(key) || 0) < 2000) return;
     recent.set(key, now);
+    sendGa(name, custom, eventId);
+    if (!measuring()) return;
     loadPixel();
     const data = custom.value !== undefined ? { currency: "INR", ...custom } : custom;
     window.fbq?.("track", name, data, { eventID: eventId });
@@ -114,4 +142,39 @@ export function track(name: string, custom: Custom = {}, eventId = createRequest
         () => {},
       );
   });
+}
+
+/** Meta's standard events under their Google Analytics 4 names. */
+const gaNames: Record<string, string> = {
+  PageView: "page_view",
+  ViewContent: "view_item",
+  AddToCart: "add_to_cart",
+  InitiateCheckout: "begin_checkout",
+  Purchase: "purchase",
+};
+/** The store uses hash routes (#/product/12): GA sees them as ordinary paths (/product/12). */
+export const gaPagePath = (hash: string) => "/" + hash.replace(/^#\/?/, "").split("?")[0];
+
+function sendGa(name: string, custom: Custom, eventId: string) {
+  const event = gaNames[name];
+  if (!gaId || !event) return;
+  loadGa();
+  if (event === "page_view") {
+    const path = gaPagePath(location.hash);
+    window.gtag?.("event", "page_view", {
+      page_location: location.origin + path,
+      page_path: path,
+      page_title: document.title,
+    });
+    return;
+  }
+  const ids = custom.content_ids || [];
+  const params: Record<string, unknown> = {
+    currency: "INR",
+    value: custom.value ?? 0,
+    // With one product the item count is its quantity; GA needs per-item quantities.
+    items: ids.map((id) => ({ item_id: id, quantity: ids.length === 1 ? custom.num_items || 1 : 1 })),
+  };
+  if (event === "purchase") params.transaction_id = eventId.replace(/^order-/, "");
+  window.gtag?.("event", event, params);
 }

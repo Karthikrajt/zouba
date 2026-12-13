@@ -23,13 +23,16 @@ Base path `/api`. JSON camelCase. For mutations send `Content-Type: application/
 | PUT | /admin/orders/{id}/status | Admin | Validated lifecycle transition; `cashReceived: true` on Shipped→Delivered records cash for an unpaid COD/manual order |
 | PUT | /admin/orders/{id}/cash-received | Admin | Records cash later for a delivered, unpaid COD/manual order (marks it Paid) |
 | GET | /admin/customers | Admin | Customer accounts with order count, paid total, latest phone and address; never password data |
+| GET/POST | /admin/users | Admin | List every account (role, active, created, last sign-in; never password data) / add one: `name`, `email`, `role` (`Admin` or `Customer`), `password` (14+ characters for Admin, 12+ for Customer) |
+| PUT | /admin/users/{id} | Admin | Change `name`, `role` or `disabled`. Not your own role or status, not the hosting-settings administrator, and never the last active administrator. A role or status change signs the account out |
+| PUT | /admin/users/{id}/password | Admin | Set a new `password` and sign the account out (your own other sessions only, when it's you) |
 | GET/POST | /admin/categories | Admin | List categories (with product counts) / create one: name, optional SKU prefix and cover image |
 | PUT | /admin/categories | Admin | Rename (`from`, `to`) and optionally change `prefix` or `image`; renames products too |
 | DELETE | /admin/categories/{name} | Admin | Delete a category no product uses |
-| GET | /marketing/config | Public | The store's Meta Pixel ID (public by design) |
+| GET | /marketing/config | Public | The store's Meta Pixel ID and Google Analytics measurement ID (both public by design) |
 | POST | /track | Public | Browser ads events (PageView, ViewContent, AddToCart, InitiateCheckout) for the Meta Conversions API; requires `consent: true`; 60/min per IP |
 | GET | /feeds/meta-catalog.csv | Public | Active products as a Meta catalogue data feed (JPEG photos, INR prices); demo products only when enabled |
-| GET/PUT | /admin/marketing | Admin | Pixel ID, encrypted write-only Conversions API token, test event code, demo-in-feed switch |
+| GET/PUT | /admin/marketing | Admin | Pixel ID, encrypted write-only Conversions API token, test event code, demo-in-feed switch, Google Analytics `gaId` (G-…; omitted keeps the saved one) |
 | POST | /admin/marketing/test | Admin | Sends one PageView to Meta to check the token |
 | POST | /admin/uploads | Admin | Raw file body (not JSON). JPG/PNG/WebP/GIF up to 10 MB or MP4/WebM up to 50 MB, type checked from the file's bytes; returns `{ path, kind }`. `?of=<name>` stores that upload's 600px "-sm" copy; with `&variant=feed` its JPEG catalogue copy ("-feed") |
 | GET | /uploads/{name} | Public | Uploaded media, with byte ranges for video |
