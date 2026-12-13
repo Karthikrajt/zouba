@@ -346,7 +346,8 @@ const origins = (process.env.ZOUBA_DEV_ORIGIN || "http://localhost:5173")
    ZOUBA_STATIC_DIR=path     also serve the built storefront (single-page app)
    ZOUBA_TRUST_PROXY=1       rate-limit by the first X-Forwarded-For address
    ZOUBA_SECURE_COOKIE=1     mark the session cookie Secure (HTTPS only)
-   ZOUBA_DEMO_PRODUCTS=0     start a new store with no demo products            */
+   ZOUBA_DEMO_PRODUCTS=0     start a new store with no demo products
+   ZOUBA_CANONICAL_HOST=x    redirect www.x to https://x                        */
 const host = process.env.ZOUBA_HOST || "127.0.0.1";
 const staticDir = process.env.ZOUBA_STATIC_DIR
   ? path.resolve(root, process.env.ZOUBA_STATIC_DIR)
@@ -439,7 +440,26 @@ function serveUpload(req, res, pathname) {
   if (req.method === "HEAD") return res.end();
   createReadStream(file).pipe(res);
 }
+// ZOUBA_CANONICAL_HOST=zouba.in sends www.zouba.in to https://zouba.in (301/308).
+const canonicalHost = (process.env.ZOUBA_CANONICAL_HOST || "").trim().toLowerCase();
 const server = http.createServer(async (req, res) => {
+  if (canonicalHost) {
+    const reqHost = String(
+      (process.env.ZOUBA_TRUST_PROXY === "1" &&
+        String(req.headers["x-forwarded-host"] || "").split(",")[0].trim()) ||
+        req.headers.host ||
+        "",
+    )
+      .toLowerCase()
+      .replace(/:\d+$/, "");
+    if (reqHost === `www.${canonicalHost}`) {
+      const safe = req.method === "GET" || req.method === "HEAD";
+      res.writeHead(safe ? 301 : 308, {
+        Location: `https://${canonicalHost}${req.url.startsWith("/") ? req.url : "/"}`,
+      });
+      return res.end();
+    }
+  }
   if (
     (req.method === "GET" || req.method === "HEAD") &&
     req.url.startsWith("/uploads/")

@@ -20,7 +20,8 @@ The whole store runs on Hostinger: the shop, Studio, the database and uploaded p
 | Source | GitHub repository `karthikrajt/zouba`, branch `main` (or upload a zip) |
 | Node.js version | 22.x or 24.x |
 | Install command | `npm ci` (default `npm install` also works) |
-| Build command | `npm run build:host` |
+| Build command | `npm run hostinger` (hPanel hides scripts that call `npm run build`; this runs the same steps as `build:host`) |
+| Framework preset | Other |
 | Start command / entry file | `npm start` (entry file `tools/dev-api.mjs`) |
 | Output directory, if asked | leave empty (the Node server serves `apps/web/dist` itself) |
 
@@ -36,6 +37,7 @@ The whole store runs on Hostinger: the shop, Studio, the database and uploaded p
 | `ZOUBA_TRUST_PROXY` | `1` |
 | `ZOUBA_SECURE_COOKIE` | `1` |
 | `ZOUBA_DEV_ORIGIN` | `https://zouba.in,https://www.zouba.in` |
+| `ZOUBA_CANONICAL_HOST` | `zouba.in` (sends `www.zouba.in` to `https://zouba.in`) |
 | `ZOUBA_BOOTSTRAP_ADMIN` | `1` |
 | `ZOUBA_ADMIN_EMAIL` | the owner's admin email |
 | `ZOUBA_ADMIN_PASSWORD` | a private password of 14+ characters (type it in hPanel only) |
@@ -47,7 +49,7 @@ Do not set `PORT`: Hostinger assigns it and the store reads it automatically.
 
 1. Attach `zouba.in` to the app in hPanel; if the domain is registered elsewhere, point its nameservers to Hostinger.
 2. Turn on the free SSL certificate for `zouba.in` and `www.zouba.in`.
-3. Redirect `www.zouba.in` to `https://zouba.in`, and HTTP to HTTPS.
+3. Redirect HTTP to HTTPS (Security → SSL → Force HTTPS). hPanel has no www-to-apex redirect for a Node.js web app, so the store does it itself when `ZOUBA_CANONICAL_HOST=zouba.in` is set.
 
 ## After the first deploy
 
