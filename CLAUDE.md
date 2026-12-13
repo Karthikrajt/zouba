@@ -36,6 +36,7 @@ A jewellery storefront plus the "Studio" admin. The React + TypeScript + Vite ap
   - Graph API v27.0.
   - Events go from both the browser and the server with a shared `event_id`, and only after the cookie consent banner is accepted.
   - The access token is encrypted and write-only.
+- **Demo products:** a database with no products gets the 12 stock-photo demos from `data/demo-products.json`, unless `ZOUBA_DEMO_PRODUCTS=0`. Set it on a real store (e.g. Hostinger) so it starts empty. Products can only be switched off in Studio, not deleted.
 - **Categories** are records in the `categories` table (with SKU prefixes). Collection tiles match them ignoring case (`sameName` in `store/ui.tsx`). Live products use "Bangles and Bracelets" with a capital B.
 - **Photos and logo:** product and model photos are free Unsplash stock (`docs/IMAGE-CREDITS.md`) and do not show ZOUBA inventory. The logo SVGs are converted from the designer's PDF (Droot.Creative, Typography Option 1).
 - **Payments:** Razorpay is in test mode, and live mode is locked unless `ZOUBA_ALLOW_LIVE_PAYMENTS=true`. Cash on delivery and manual orders become Paid when an admin records the cash.

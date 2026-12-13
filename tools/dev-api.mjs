@@ -32,6 +32,8 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 mkdirSync(path.join(root, ".local"), { recursive: true });
 const dbPath = process.env.ZOUBA_DEV_DB || path.join(root, ".local/dev.sqlite");
+// A new host may not have the data folder yet (e.g. ~/zouba-data on first start).
+mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
 const db = new DatabaseSync(dbPath);
 // Uploads sit beside the database by default, so whatever disk keeps the data keeps the media.
 const uploadDir = process.env.ZOUBA_UPLOAD_DIR
@@ -41,7 +43,12 @@ mkdirSync(uploadDir, { recursive: true });
 db.exec(
   `PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY,sku TEXT UNIQUE NOT NULL,data TEXT NOT NULL);CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,name TEXT NOT NULL,hash TEXT NOT NULL,salt TEXT NOT NULL,role TEXT NOT NULL);CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,customer_id TEXT NOT NULL,request_id TEXT UNIQUE NOT NULL,data TEXT NOT NULL);CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY,data TEXT NOT NULL);CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id TEXT NOT NULL,expires INTEGER NOT NULL);CREATE TABLE IF NOT EXISTS categories(name TEXT PRIMARY KEY,data TEXT NOT NULL);`,
 );
-if (!db.prepare("SELECT id FROM products LIMIT 1").get()) {
+// A store with no products gets the stock-photo demo listings, unless ZOUBA_DEMO_PRODUCTS=0:
+// a live store then starts empty, and removing its last product never brings the demos back.
+if (
+  process.env.ZOUBA_DEMO_PRODUCTS !== "0" &&
+  !db.prepare("SELECT id FROM products LIMIT 1").get()
+) {
   const add = db.prepare("INSERT INTO products(id,sku,data) VALUES(?,?,?)");
   for (const p of JSON.parse(
     readFileSync(path.join(root, "data/demo-products.json")),
@@ -340,7 +347,8 @@ const origins = (process.env.ZOUBA_DEV_ORIGIN || "http://localhost:5173")
    ZOUBA_HOST=0.0.0.0        listen on all interfaces instead of loopback
    ZOUBA_STATIC_DIR=path     also serve the built storefront (single-page app)
    ZOUBA_TRUST_PROXY=1       rate-limit by the first X-Forwarded-For address
-   ZOUBA_SECURE_COOKIE=1     mark the session cookie Secure (HTTPS only)        */
+   ZOUBA_SECURE_COOKIE=1     mark the session cookie Secure (HTTPS only)
+   ZOUBA_DEMO_PRODUCTS=0     start a new store with no demo products            */
 const host = process.env.ZOUBA_HOST || "127.0.0.1";
 const staticDir = process.env.ZOUBA_STATIC_DIR
   ? path.resolve(root, process.env.ZOUBA_STATIC_DIR)
