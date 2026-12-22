@@ -382,7 +382,14 @@ const types = {
 };
 /** Serves the built storefront; unknown paths fall back to index.html. */
 function serveStatic(req, res, pathname) {
-  let file = path.join(staticDir, decodeURIComponent(pathname));
+  let file;
+  try {
+    file = path.join(staticDir, decodeURIComponent(pathname));
+  } catch {
+    // Malformed escapes such as "/%" throw, which would otherwise stop the server.
+    res.writeHead(400);
+    return res.end();
+  }
   if (!file.startsWith(staticDir + path.sep) && file !== staticDir) {
     res.writeHead(400);
     return res.end();
@@ -445,6 +452,10 @@ function serveUpload(req, res, pathname) {
 // ZOUBA_CANONICAL_HOST=zouba.in sends www.zouba.in to https://zouba.in (301/308).
 const canonicalHost = (process.env.ZOUBA_CANONICAL_HOST || "").trim().toLowerCase();
 const server = http.createServer(async (req, res) => {
+  if (!URL.canParse(req.url, "http://localhost")) {
+    res.writeHead(400);
+    return res.end();
+  }
   if (canonicalHost) {
     const reqHost = String(
       (process.env.ZOUBA_TRUST_PROXY === "1" &&
