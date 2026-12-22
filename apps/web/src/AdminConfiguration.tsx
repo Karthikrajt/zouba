@@ -599,8 +599,10 @@ export function PaymentsConfiguration() {
         </svg>
         <span>
           Secrets are encrypted on the server and never shown again. Leave a
-          secret blank to keep the saved one. Live payments stay locked on this
-          development server.
+          secret blank to keep the saved one.{" "}
+          {config?.liveAllowed
+            ? "Saving with Live selected and Razorpay switched on starts charging customers real money."
+            : "Live payments are locked on this server."}
         </span>
       </div>
       {message && (

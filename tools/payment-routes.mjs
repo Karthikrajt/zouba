@@ -128,23 +128,23 @@ export function createPayments(db, root, { onPaid } = {}) {
         try {
           const current = read();
           const c = mergePaymentConfig(current, body, liveAllowed);
-          const pending = db
-            .prepare("SELECT data FROM payment_attempts")
-            .all()
-            .map((r) => unseal(r.data, key))
-            .some((a) => a.status !== "captured");
+          // Changing saved live keys could strand a customer's unfinished real payment.
+          // Adding live keys for the first time can't, and test payments move no money.
+          const replacesLiveKeys = Object.entries(
+            credentials(current, "live"),
+          ).some(([k, v]) => v && v !== credentials(c, "live")[k]);
           if (
-            (pending &&
-              JSON.stringify(credentials(c, "test")) !==
-                JSON.stringify(credentials(current, "test"))) ||
-            (pending &&
-              JSON.stringify(credentials(c, "live")) !==
-                JSON.stringify(credentials(current, "live")))
+            replacesLiveKeys &&
+            db
+              .prepare("SELECT data FROM payment_attempts")
+              .all()
+              .map((r) => unseal(r.data, key))
+              .some((a) => a.mode !== "test" && a.status !== "captured")
           )
             return (
               fail(
                 409,
-                "Reconcile pending payment attempts before rotating credentials.",
+                "Some live payments are unfinished, so the saved live keys can't be changed or removed yet. Check those orders in Razorpay first.",
               ),
               true
             );
