@@ -13,7 +13,7 @@ import {
   mergePaymentConfig,
   fetchCaptured,
 } from "../tools/payment-core.mjs";
-import { createPayments } from "../tools/payment-routes.mjs";
+import { createPayments, loadConfigKey } from "../tools/payment-routes.mjs";
 const sig = (body, secret) =>
   createHmac("sha256", secret).update(body).digest("hex");
 const keySecret = "synthetic-test-secret",
@@ -242,18 +242,55 @@ await test("payment creation uses saved amount and reuses provider order", async
     404,
   );
 });
-await test("pending attempts block credential rotation", async () => {
-  assert.equal(
-    (
-      await config("PUT", {
-        enabled: true,
-        codEnabled: true,
-        mode: "test",
-        testKeySecret: "changed",
-      })
-    ).status,
-    409,
-  );
+await test("unfinished test payments never block key changes; unfinished live ones protect saved live keys", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "zouba-rotation-"));
+  mkdirSync(path.join(root, ".local"));
+  const db = new DatabaseSync(":memory:");
+  const store = createPayments(db, root);
+  const save = async (body) => {
+    let result;
+    await store.handle({
+      p: "/admin/payments",
+      method: "PUT",
+      body: { enabled: false, codEnabled: true, mode: "test", ...body },
+      user: admin,
+      req: { headers: {} },
+      raw: "",
+      reply: (status, data) => (result = { status, data }),
+      fail: (status, error) => (result = { status, data: { error } }),
+    });
+    return result;
+  };
+  const attempt = (orderId, mode, status) =>
+    db
+      .prepare("INSERT OR REPLACE INTO payment_attempts VALUES(?,?,?)")
+      .run(orderId, "order_" + orderId, seal({ orderId, mode, status }, loadConfigKey(root)));
+  const testKeys = { testKeyId: "rzp_test_a", testKeySecret: "ts", testWebhookSecret: "tw" };
+  const liveKeys = { liveKeyId: "rzp_live_a", liveKeySecret: "ls", liveWebhookSecret: "lw" };
+  assert.equal((await save(testKeys)).status, 200);
+  attempt("t1", "test", "created");
+  attempt("t2", "test", "creating");
+
+  // First live keys, with the saved test secrets removed in the same save.
+  const first = await save({ ...liveKeys, clearTestKeySecret: true, clearTestWebhookSecret: true });
+  assert.equal(first.status, 200);
+  assert.equal(first.data.liveKeySecretConfigured, true);
+  assert.equal(first.data.testKeySecretConfigured, false);
+
+  attempt("l1", "live", "created");
+  for (const change of [{ liveKeySecret: "new" }, { liveWebhookSecret: "new" }, { clearLiveKeyId: true }]) {
+    const r = await save(change);
+    assert.equal(r.status, 409);
+    assert.match(r.data.error, /live payments are unfinished/);
+  }
+  assert.equal((await save({})).status, 200);
+  assert.equal((await save(liveKeys)).status, 200);
+  assert.equal((await save(testKeys)).status, 200);
+
+  attempt("l1", "live", "captured");
+  assert.equal((await save({ liveKeySecret: "new" })).status, 200);
+  db.close();
+  rmSync(root, { recursive: true, force: true });
 });
 await test("forged callback and authorised-only payment never become paid", async () => {
   assert.equal(
