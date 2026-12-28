@@ -901,8 +901,8 @@ export function MarketingConfiguration() {
         title="Product catalogue for Meta"
         intro="Your active products as a data feed. In Meta Commerce Manager, go to Catalogue → Data sources → Data feed, choose 'Scheduled feed' and paste one of these addresses. Both list the same products, so add only one."
       >
-        {feeds.map(({ format, url }) => (
-          <div className="ad-row" key={format}>
+        {feeds.map(({ format, url }, i) => (
+          <div className="ad-row" key={format} style={i ? { marginTop: 8 } : undefined}>
             <input className="ad-mono" readOnly value={url} aria-label={`${format} catalogue feed address`} style={{ flex: 1 }} />
             <button
               type="button"
