@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { MediaUploader } from "./admin/ui";
-import { type Product, mediaPathRe } from "./lib";
+import { type Product, mediaPathRe, shrinkImage, uploadFile } from "./lib";
 export type StoreContent = {
   storeName?: string;
   accentColor?: string;
@@ -168,7 +168,7 @@ function Section({
   intro,
   children,
 }: {
-  id: string;
+  id?: string;
   title: string;
   intro?: string;
   children: React.ReactNode;
@@ -200,6 +200,61 @@ function Field({
       {children}
       {hint && <small>{hint}</small>}
     </label>
+  );
+}
+
+/** Offers to store a light copy of large photos uploaded before copies were made for them. */
+function SpeedUpPhotos() {
+  const [heavy, setHeavy] = useState<string[]>([]);
+  const [done, setDone] = useState<number | null>(null);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    let live = true;
+    call<string[]>("/admin/uploads/heavy")
+      .then((list) => live && setHeavy(list))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  const run = async () => {
+    const failed: string[] = [];
+    for (const [i, src] of heavy.entries()) {
+      setDone(i);
+      try {
+        const r = await fetch(src);
+        if (!r.ok) throw Error();
+        const blob = await r.blob();
+        const jpeg = await shrinkImage(new File([blob], "photo", { type: blob.type }), 1200, 1200, 0.85, "image/jpeg");
+        if (jpeg.type !== "image/jpeg") throw Error();
+        await uploadFile(jpeg, undefined, src.slice(9, 41), "feed");
+      } catch {
+        failed.push(src);
+      }
+    }
+    setDone(null);
+    setHeavy(failed);
+    setMessage(
+      failed.length ? `${failed.length} could not be made lighter and will stay as they are.` : "Done. Your photos now load faster.",
+    );
+  };
+  if (!heavy.length && !message) return null;
+  return (
+    <Section title="Speed up photos">
+      <p className="ad-note" role="status">
+        {done !== null
+          ? `Working on photo ${done + 1} of ${heavy.length}. Keep this page open.`
+          : message ||
+            `${heavy.length} large ${heavy.length === 1 ? "photo slows" : "photos slow"} the store on phones. This adds a lighter copy of each; your originals are kept.`}
+      </p>
+      {heavy.length > 0 && !message && (
+        <div>
+          <button type="button" className="ad-btn" disabled={done !== null} onClick={run}>
+            Speed up photos
+          </button>
+        </div>
+      )}
+    </Section>
   );
 }
 
@@ -372,6 +427,7 @@ export function StoreConfiguration({
             ))}
           </div>
         </Section>
+        <SpeedUpPhotos />
         <Section id="set-home" title="Homepage">
           <div className="ad-fields-2">
             {homeFields

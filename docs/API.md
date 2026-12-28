@@ -17,6 +17,7 @@ Base path `/api`. JSON camelCase. For mutations send `Content-Type: application/
 | GET | /orders | Customer | Current user's order history |
 | POST | /orders | Customer | Validated unpaid manual order request |
 | GET | /admin/overview | Admin | Order/customer/product counts, paid revenue, low stock |
+| GET | /admin/uploads/heavy | Admin | Uploaded photos over 600 KB that have no light JPEG copy yet |
 | GET/POST | /admin/products | Admin | List/create products |
 | PUT | /admin/products/{id} | Admin | Update product, stock or archive |
 | GET | /admin/orders | Admin | Latest 200 orders including delivery details |

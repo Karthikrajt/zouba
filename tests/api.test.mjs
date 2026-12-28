@@ -567,6 +567,20 @@ await test("uploads keep small and catalogue copies, and fall back to the origin
   const fallback = await fetch("http://127.0.0.1:5089" + plain.replace(".png", "-sm.png"));
   assert.equal(fallback.status, 200);
   assert.equal(Buffer.from(await fallback.arrayBuffer()).length, png.length);
+  assert.doesNotMatch(fallback.headers.get("cache-control"), /immutable/);
+  // A heavy photo is listed for Studio until it has a JPEG copy, which then stands in for it.
+  const big = (await upload(Buffer.concat([png, Buffer.alloc(700 * 1024)]))).data.path;
+  assert.equal((await req("/admin/uploads/heavy")).status, 401);
+  assert.deepEqual((await req("/admin/uploads/heavy", { cookie: adminCookie })).data, [big]);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60)]);
+  await upTo(`?of=${big.slice(9, 41)}&variant=feed`, jpeg);
+  assert.deepEqual((await req("/admin/uploads/heavy", { cookie: adminCookie })).data, []);
+  for (const v of ["-sm", "-lg"]) {
+    const light = await fetch("http://127.0.0.1:5089" + big.replace(".png", v + ".png?v=2"));
+    assert.equal(light.headers.get("content-type"), "image/jpeg");
+    assert.equal(Buffer.from(await light.arrayBuffer()).length, jpeg.length);
+  }
+  assert.ok((await (await fetch("http://127.0.0.1:5089" + big)).arrayBuffer()).byteLength > 700 * 1024);
 });
 await test("Meta catalogue feed lists active products in Meta's CSV format", async () => {
   const get = () =>

@@ -37,6 +37,7 @@ export function About({ policy, fallback }: { policy: Policy; fallback: Policy }
             src={mediaOf(about.image, "/assets/editorial.webp")}
             alt={about.image ? "" : "Bride wearing festive jewellery"}
             lazy={false}
+            sizes="100vw"
           />
         </div>
         <div className="about-hero-copy">

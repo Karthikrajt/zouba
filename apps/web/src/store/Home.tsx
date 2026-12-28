@@ -107,9 +107,6 @@ export function Home() {
         </div>
       </section>
 
-      {/* ---------- Testimonials ---------- */}
-      <Testimonials />
-
       {/* ---------- Social gallery ---------- */}
       <SocialGallery />
     </div>
@@ -153,6 +150,7 @@ function BrandStory() {
           <Media
             src={mediaOf(content.storyImage, "/assets/editorial.webp")}
             alt={content.storyImage ? "" : "Bride wearing a gold nath and maang tikka"}
+            sizes="100vw"
           />
         </div>
         <div className="story-veil" aria-hidden="true" />
@@ -236,36 +234,6 @@ function PickOfTheWeek({ p }: { p: Product }) {
           </div>
         </div>
       </div>
-    </section>
-  );
-}
-
-/* Placeholder copy: replace with verified customer reviews before launch. */
-const testimonials = [
-  ["The jhumkas looked even better in person, and the packaging felt like a gift.", "Sample review", "Chennai"],
-  ["Ordering on WhatsApp was so easy. They helped me match a set for my sister's wedding.", "Sample review", "Bengaluru"],
-  ["Light enough to wear all evening, and every photo came out beautifully.", "Sample review", "Kochi"],
-];
-function Testimonials() {
-  const [i, setI] = useState(0);
-  return (
-    <section className="block soft testimonials">
-      <SectionHead eyebrow="Kind words" title={<>Worn, loved <em>and remembered</em></>} align="center" />
-      <figure className="quote reveal" aria-live="polite">
-        <span className="quote-mark" aria-hidden="true">“</span>
-        <blockquote key={i}>{testimonials[i][0]}</blockquote>
-        <figcaption>
-          {testimonials[i][1]} · {testimonials[i][2]}
-        </figcaption>
-      </figure>
-      <div className="quote-dots" role="group" aria-label="Choose a testimonial">
-        {testimonials.map((_, n) => (
-          <button key={n} aria-label={`Testimonial ${n + 1}`} aria-pressed={n === i} onClick={() => setI(n)} />
-        ))}
-      </div>
-      <p className="placeholder-note">
-        Sample testimonials shown for layout. Replace with verified customer reviews before launch.
-      </p>
     </section>
   );
 }

@@ -133,7 +133,7 @@ export function ProductDetail({ id }: { id: number }) {
               onKeyDown={(e) => !showroom && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setLightbox(active))}
             >
               <div className="pd-frame">
-                <Media key={src} src={src} alt={p.name} className="pd-img" lazy={false} />
+                <Media key={src} src={src} alt={p.name} className="pd-img" lazy={false} sizes="(max-width: 960px) 100vw, 50vw" />
               </div>
               <span className="pd-spot" aria-hidden="true" />
               <span className="pd-tags">
