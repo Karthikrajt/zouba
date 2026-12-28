@@ -258,11 +258,9 @@ export function Footer() {
         <small>
           © {new Date().getFullYear()} {textOf(content.storeName, "ZOUBA Jewellery & Accessories")} · India
         </small>
-        <small>
-          {import.meta.env.VITE_PREVIEW === "1"
-            ? "Design preview · Demo catalogue · Sign-in and checkout are turned off"
-            : "Development store · Demonstration catalogue · Test payments only"}
-        </small>
+        {import.meta.env.VITE_PREVIEW === "1" && (
+          <small>Design preview · Demo catalogue · Sign-in and checkout are turned off</small>
+        )}
         <a href="#/admin">Store administration</a>
       </div>
     </footer>

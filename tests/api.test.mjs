@@ -91,6 +91,7 @@ await test("public catalogue, search, category, prices, sorting and pagination",
   ).data;
   assert.equal(sorted.items.length, 2);
   assert.ok(sorted.items[0].price <= sorted.items[1].price);
+  assert.equal((await req("/products?offers=1")).data.total, 0);
   assert.equal((await req("/products/999")).status, 404);
   assert.equal((await req("/products?search=nomatch")).data.total, 0);
 });
@@ -283,6 +284,24 @@ await test("product administration validates, saves and archives", async () => {
     200,
   );
   assert.equal((await req("/products/1")).status, 404);
+});
+await test("offers filter lists only sale pieces, biggest discount first", async () => {
+  const originals = [];
+  for (const [id, rate] of [[2, 0.9], [4, 0.5], [5, 0.7]]) {
+    const p = (await req("/products/" + id)).data;
+    originals.push(p);
+    const saved = await req("/admin/products/" + id, {
+      method: "PUT",
+      cookie: adminCookie,
+      body: { ...p, salePrice: Math.round(p.price * rate) },
+    });
+    assert.equal(saved.status, 200);
+  }
+  const offers = (await req("/products?offers=1&sort=discount")).data;
+  assert.equal(offers.total, 3);
+  assert.deepEqual(offers.items.map((x) => x.id), [4, 5, 2]);
+  for (const p of originals)
+    await req("/admin/products/" + p.id, { method: "PUT", cookie: adminCookie, body: p });
 });
 await test("category rename updates catalogue filters", async () => {
   const r = await req("/admin/categories", {
@@ -548,6 +567,20 @@ await test("uploads keep small and catalogue copies, and fall back to the origin
   const fallback = await fetch("http://127.0.0.1:5089" + plain.replace(".png", "-sm.png"));
   assert.equal(fallback.status, 200);
   assert.equal(Buffer.from(await fallback.arrayBuffer()).length, png.length);
+  assert.doesNotMatch(fallback.headers.get("cache-control"), /immutable/);
+  // A heavy photo is listed for Studio until it has a JPEG copy, which then stands in for it.
+  const big = (await upload(Buffer.concat([png, Buffer.alloc(700 * 1024)]))).data.path;
+  assert.equal((await req("/admin/uploads/heavy")).status, 401);
+  assert.deepEqual((await req("/admin/uploads/heavy", { cookie: adminCookie })).data, [big]);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60)]);
+  await upTo(`?of=${big.slice(9, 41)}&variant=feed`, jpeg);
+  assert.deepEqual((await req("/admin/uploads/heavy", { cookie: adminCookie })).data, []);
+  for (const v of ["-sm", "-lg"]) {
+    const light = await fetch("http://127.0.0.1:5089" + big.replace(".png", v + ".png?v=2"));
+    assert.equal(light.headers.get("content-type"), "image/jpeg");
+    assert.equal(Buffer.from(await light.arrayBuffer()).length, jpeg.length);
+  }
+  assert.ok((await (await fetch("http://127.0.0.1:5089" + big)).arrayBuffer()).byteLength > 700 * 1024);
 });
 await test("Meta catalogue feed lists active products in Meta's CSV format", async () => {
   const get = () =>

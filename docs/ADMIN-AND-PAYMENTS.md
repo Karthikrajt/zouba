@@ -26,7 +26,7 @@ How accounts match: the first Google sign-in links to an existing account with t
 - Products: name, SKU, category, prices, sale price, stock, primary image/gallery paths, specifications, care text, visibility and Demo flag.
 - Categories: assign through products, rename across products.
 - Orders: customer/delivery details and validated fulfilment transitions.
-- Settings: store name, brand colours, logo/hero asset paths, announcement, homepage title/introduction/button/story, contact address/phone/email, WhatsApp, Instagram, shipping fee/free-shipping threshold and manual ordering.
+- Settings: store name, brand colours, logo/hero asset paths, announcement, homepage title/introduction/button/story, Offer zone banner text, Pick of the week, contact address/phone/email, WhatsApp, Instagram, shipping fee/free-shipping threshold and manual ordering.
 - Settings → customer pages: About, Contact, Shipping, Returns, Privacy, Terms, FAQ and Care. Text is rendered as plain paragraphs, without arbitrary HTML.
 - Payments: independent COD switch, Razorpay switch, environment selection, separate test/live Key IDs, Key Secrets and webhook signing secrets, credential connection check, configuration audit.
 

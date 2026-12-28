@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { type Product, api } from "../lib";
-import { assetOf, mediaOf, textOf } from "../AdminConfiguration";
+import { mediaOf, textOf } from "../AdminConfiguration";
 import { useStore } from "./context";
-import { Hero3D } from "./Hero3D";
+import { Banners, usePickOfWeek } from "./Banners";
 import { useParallax, useReveal, useScrollProgress, useTilt } from "./motion";
 import {
   HeartButton,
@@ -21,7 +21,6 @@ import {
 } from "./ui";
 
 export function Home() {
-  const { content } = useStore();
   const root = useRef<HTMLDivElement>(null);
   const [featured, setFeatured] = useState<Product[] | null>(null);
   useEffect(() => {
@@ -29,69 +28,14 @@ export function Home() {
       .then((d) => setFeatured(d.items))
       .catch(() => setFeatured([]));
   }, []);
-  useReveal(root, [featured]);
+  const pick = usePickOfWeek(featured);
+  useReveal(root, [featured, pick]);
   useParallax(root);
-  const title = textOf(content.heroTitle, "Jewellery for Every You").trim();
-  const words = title.split(/\s+/);
-  const showpiece = featured?.find((p) => galleryOf(p).length > 1) || featured?.[0];
   const tiles = useCollections();
-  // The model portrait may be a photo, GIF or video; the 3D fallback must be a still photo.
-  const portrait = mediaOf(content.heroImage, "/assets/hero.webp");
   return (
     <div className="home" ref={root}>
-      {/* ---------- Hero ---------- */}
-      <section className="hero">
-        <div className="hero-glow" aria-hidden="true" />
-        <p className="hero-wordmark" aria-hidden="true" data-speed="-0.15">
-          {"ZOUBA".split("").map((c, i) => (
-            <span key={i} style={cssVar("--i", i)}>
-              {c}
-            </span>
-          ))}
-        </p>
-        <Hero3D fallback={assetOf(content.heroImage, "/assets/hero.webp")} />
-        <div className="hero-copy">
-          <p className="eyebrow rise" style={cssVar("--d", "0.5s")}>
-            Jewellery & Accessories · India
-          </p>
-          <h1 className="hero-title">
-            {words.map((w, i) => (
-              <React.Fragment key={i}>
-                <span className="word">
-                  <span style={cssVar("--i", i)}>
-                    {i === words.length - 1 && words.length > 1 ? <em>{w}</em> : w}
-                  </span>
-                </span>
-                {i < words.length - 1 && " "}
-              </React.Fragment>
-            ))}
-          </h1>
-          <p className="hero-lead rise" style={cssVar("--d", "0.95s")}>
-            {textOf(
-              content.heroDescription,
-              "A little festive. A little everyday. Find the pieces that feel like you.",
-            )}
-          </p>
-          <div className="hero-cta rise" style={cssVar("--d", "1.1s")}>
-            <a className="btn primary" href="#/shop">
-              {textOf(content.heroButton, "Explore Collection")} <Icon name="arrow" size={18} />
-            </a>
-            <a className="btn ghost" href="#/policy/about">
-              Discover ZOUBA
-            </a>
-          </div>
-        </div>
-        <a className="hero-portrait rise" style={cssVar("--d", "1.25s")} href={shopHref("Bridal jewellery")}>
-          <Media src={portrait} lazy={false} priority sizes="(max-width: 760px) 60vw, 30vw" />
-          <span>
-            <small>The Bridal Edit</small>
-            Explore <Icon name="arrow" size={14} />
-          </span>
-        </a>
-        <p className="hero-hint rise" style={cssVar("--d", "1.4s")}>
-          <span /> Drag the jhumka · Scroll to explore
-        </p>
-      </section>
+      {/* ---------- Banners: hero, Offer zone, Pick of the week ---------- */}
+      <Banners pick={pick} />
 
       <div className="marquee" aria-hidden="true">
         <div className="marquee-track">
@@ -119,6 +63,9 @@ export function Home() {
         </div>
       </section>
 
+      {/* ---------- Pick of the week ---------- */}
+      {pick && <PickOfTheWeek key={pick.id} p={pick} />}
+
       {/* ---------- Best sellers ---------- */}
       <section className="block soft">
         <SectionHead eyebrow="Best sellers" title={<>The pieces <em>everyone asks about</em></>}>
@@ -142,9 +89,6 @@ export function Home() {
       {/* ---------- Brand story ---------- */}
       <BrandStory />
 
-      {/* ---------- Featured product ---------- */}
-      {showpiece && <Showroom p={showpiece} />}
-
       {/* ---------- Promise ---------- */}
       <section className="block">
         <div className="promise">
@@ -163,9 +107,6 @@ export function Home() {
         </div>
       </section>
 
-      {/* ---------- Testimonials ---------- */}
-      <Testimonials />
-
       {/* ---------- Social gallery ---------- */}
       <SocialGallery />
     </div>
@@ -176,9 +117,9 @@ function CollectionTile({ c, index }: { c: (typeof collections)[number]; index: 
   const ref = useRef<HTMLAnchorElement>(null);
   useTilt(ref, 4);
   return (
-    <a ref={ref} className={"tile reveal t" + index} style={cssVar("--i", index % 3)} href={shopHref(c.name)}>
+    <a ref={ref} className="tile reveal" style={cssVar("--i", index % 3)} href={shopHref(c.name)}>
       <span className="tile-media">
-        <Media src={c.image} sizes="(max-width: 760px) 100vw, 40vw" />
+        <Media src={c.image} sizes="(max-width: 760px) 50vw, 33vw" />
       </span>
       <span className="tile-glare" aria-hidden="true" />
       <span className="tile-copy">
@@ -209,6 +150,7 @@ function BrandStory() {
           <Media
             src={mediaOf(content.storyImage, "/assets/editorial.webp")}
             alt={content.storyImage ? "" : "Bride wearing a gold nath and maang tikka"}
+            sizes="100vw"
           />
         </div>
         <div className="story-veil" aria-hidden="true" />
@@ -228,7 +170,8 @@ function BrandStory() {
   );
 }
 
-function Showroom({ p }: { p: Product }) {
+/** The week's highlighted design, chosen in Settings → Homepage. */
+function PickOfTheWeek({ p }: { p: Product }) {
   const { add } = useStore();
   const stage = useRef<HTMLDivElement>(null);
   useTilt(stage, 10);
@@ -260,10 +203,12 @@ function Showroom({ p }: { p: Product }) {
           )}
         </div>
         <div className="showroom-copy reveal" style={cssVar("--i", 1)}>
-          <p className="eyebrow light">Featured piece</p>
+          <p className="eyebrow light">Pick of the week</p>
           <h2>{p.name}</h2>
+          <p className="pick-line">A little extra attention for a piece worth admiring.</p>
+          <p className="pick-sub">One special jewellery design, highlighted every week.</p>
           <Price p={p} large />
-          <p>{p.description}</p>
+          <p className="pick-desc">{p.description}</p>
           <dl>
             <div>
               <dt>Collection</dt>
@@ -287,39 +232,8 @@ function Showroom({ p }: { p: Product }) {
             </button>
             <HeartButton p={p} className="boxed light" />
           </div>
-          <p className="hint">Move your cursor over the piece to see it catch the light.</p>
         </div>
       </div>
-    </section>
-  );
-}
-
-/* Placeholder copy: replace with verified customer reviews before launch. */
-const testimonials = [
-  ["The jhumkas looked even better in person, and the packaging felt like a gift.", "Sample review", "Chennai"],
-  ["Ordering on WhatsApp was so easy. They helped me match a set for my sister's wedding.", "Sample review", "Bengaluru"],
-  ["Light enough to wear all evening, and every photo came out beautifully.", "Sample review", "Kochi"],
-];
-function Testimonials() {
-  const [i, setI] = useState(0);
-  return (
-    <section className="block soft testimonials">
-      <SectionHead eyebrow="Kind words" title={<>Worn, loved <em>and remembered</em></>} align="center" />
-      <figure className="quote reveal" aria-live="polite">
-        <span className="quote-mark" aria-hidden="true">“</span>
-        <blockquote key={i}>{testimonials[i][0]}</blockquote>
-        <figcaption>
-          {testimonials[i][1]} · {testimonials[i][2]}
-        </figcaption>
-      </figure>
-      <div className="quote-dots" role="group" aria-label="Choose a testimonial">
-        {testimonials.map((_, n) => (
-          <button key={n} aria-label={`Testimonial ${n + 1}`} aria-pressed={n === i} onClick={() => setI(n)} />
-        ))}
-      </div>
-      <p className="placeholder-note">
-        Sample testimonials shown for layout. Replace with verified customer reviews before launch.
-      </p>
     </section>
   );
 }

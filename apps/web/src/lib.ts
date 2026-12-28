@@ -76,8 +76,16 @@ export const imagePathRe =
 export const mediaPathRe =
   /^\/(?:assets\/[\w.-]+|uploads\/[a-f0-9]{32})\.(?:webp|png|jpe?g|gif|mp4|webm)$/;
 export const isVideo = (src: string) => /\.(?:mp4|webm)$/i.test(src);
+/** Whether a drawn image has transparent areas, checked on a 64px copy. */
+function seeThrough(canvas: HTMLCanvasElement) {
+  const small = document.createElement("canvas");
+  small.width = small.height = 64;
+  const g = small.getContext("2d", { willReadFrequently: true })!;
+  g.drawImage(canvas, 0, 0, 64, 64);
+  return g.getImageData(0, 0, 64, 64).data.some((v, i) => i % 4 === 3 && v < 250);
+}
 /**
- * Re-encodes a JPG/PNG/WebP photo as WebP no larger than `maxWidth` × `maxHeight`, so phone
+ * Re-encodes a JPG/PNG/WebP photo as WebP (JPEG in Safari) no larger than `maxWidth` × `maxHeight`, so phone
  * photos of several MB upload and load as a few hundred KB. GIFs, videos and anything that
  * would not get smaller are returned unchanged.
  */
@@ -99,7 +107,15 @@ export async function shrinkImage(
     g.imageSmoothingQuality = "high";
     g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, type, quality));
+    const encode = (t: string) => new Promise<Blob | null>((r) => canvas.toBlob(r, t, quality));
+    // JPEG has no transparency (it would turn black), so see-through images keep their format.
+    if (type === "image/jpeg" && seeThrough(canvas)) return file;
+    let blob = await encode(type);
+    // Safari can't write WebP and hands back a large PNG instead: use JPEG there.
+    if (type === "image/webp" && blob?.type !== type && !seeThrough(canvas)) {
+      type = "image/jpeg";
+      blob = await encode(type);
+    }
     // Keep the original when converting would not make the same kind of file smaller.
     if (!blob || blob.type !== type || (file.type === type && scale === 1 && blob.size >= file.size)) return file;
     return new File([blob], file.name.replace(/\.\w+$/, "") + (type === "image/jpeg" ? ".jpg" : ".webp"), { type });

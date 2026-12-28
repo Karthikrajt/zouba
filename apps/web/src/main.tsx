@@ -30,7 +30,7 @@ import { Collections, MiniGrid, Wishlist } from "./store/Shop";
 import { Shop } from "./store/Listing";
 import { ProductDetail } from "./store/ProductDetail";
 import { About, PolicyPage } from "./store/Pages";
-import { Icon, QuickView, SearchOverlay, collections, cssVar, shopHref } from "./store/ui";
+import { Icon, QuickView, SearchOverlay, collections, cssVar, responsive, shopHref } from "./store/ui";
 function initialCart(): Line[] {
   try {
     const v = JSON.parse(localStorage.getItem("zouba-cart") || "[]");
@@ -328,7 +328,7 @@ function App() {
       {searching && <SearchOverlay onClose={() => setSearching(false)} />}
       {notice && (
         <div className="toast" role="status">
-          {notice.image && <img src={notice.image} alt="" />}
+          {notice.image && <img src={notice.image} alt="" {...responsive(notice.image, "60px")} />}
           <span>{notice.text}</span>
           {notice.image && route !== "/cart" && <a href="#/cart">View bag</a>}
         </div>
@@ -452,7 +452,7 @@ function Cart({
                   style={cssVar("--i", i)}
                 >
                   <a className="c-img" href={"#/product/" + p.id}>
-                    <img src={p.image} alt={p.name} />
+                    <img src={p.image} alt={p.name} {...responsive(p.image, "160px")} />
                   </a>
                   <div className="c-info">
                     <small>{p.category}</small>
@@ -901,7 +901,7 @@ function Checkout({
             {cart.map((l) => (
               <li key={l.product.id}>
                 <span className="k-thumb">
-                  <img src={l.product.image} alt="" />
+                  <img src={l.product.image} alt="" {...responsive(l.product.image, "80px")} />
                   <b>{l.quantity}</b>
                 </span>
                 <span className="k-item-name">

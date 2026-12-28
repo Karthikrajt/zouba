@@ -30,6 +30,7 @@ import {
   createWriteStream,
   renameSync,
   rmSync,
+  readdirSync,
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -412,12 +413,34 @@ function serveStatic(req, res, pathname) {
   if (req.method === "HEAD") return res.end();
   createReadStream(file).pipe(res);
 }
+const HEAVY_PHOTO = 600 * 1024;
+/**
+ * The file to send for an upload's "-sm" (cards) or "-lg" (large slots) address. When that copy
+ * was never stored, a photo over 600 KB is replaced by its 1200px "-feed.jpg", if there is one.
+ */
+function lightCopy(hex, variant, ext) {
+  const own = path.join(uploadDir, hex + variant + "." + ext);
+  if (existsSync(own)) return own;
+  const original = path.join(uploadDir, hex + "." + ext);
+  const jpeg = path.join(uploadDir, hex + "-feed.jpg");
+  return existsSync(original) && statSync(original).size > HEAVY_PHOTO && existsSync(jpeg) ? jpeg : original;
+}
+/** Large uploaded photos that have no light copy yet, for Studio's "Speed up photos". */
+function heavyPhotos() {
+  if (!existsSync(uploadDir)) return [];
+  return readdirSync(uploadDir)
+    .filter((f) => /^[a-f0-9]{32}\.(?:png|jpg|webp)$/.test(f))
+    .filter((f) => statSync(path.join(uploadDir, f)).size > HEAVY_PHOTO)
+    .filter((f) => !existsSync(path.join(uploadDir, f.slice(0, 32) + "-feed.jpg")))
+    .map((f) => "/uploads/" + f);
+}
 /** Serves an admin upload, with byte ranges so browsers can stream and seek video. */
 function serveUpload(req, res, pathname) {
-  const m = pathname.match(/^\/uploads\/([a-f0-9]{32})(-sm|-feed)?\.(jpg|png|gif|webp|mp4|webm)$/);
+  const m = pathname.match(/^\/uploads\/([a-f0-9]{32})(-sm|-lg|-feed)?\.(jpg|png|gif|webp|mp4|webm)$/);
   let file = m && path.join(uploadDir, m[1] + (m[2] || "") + "." + m[3]);
-  // Uploads from before small versions existed: serve the original for a missing "-sm".
-  if (file && m[2] === "-sm" && !existsSync(file)) file = path.join(uploadDir, m[1] + "." + m[3]);
+  if (m && (m[2] === "-sm" || m[2] === "-lg")) file = lightCopy(m[1], m[2], m[3]);
+  // A stand-in may be replaced by a lighter copy later, so it isn't cached for good.
+  const standIn = !!m && path.basename(file) !== m[1] + (m[2] || "") + "." + m[3];
   if (!file || !existsSync(file)) {
     res.writeHead(404, { "Content-Type": "text/plain" });
     return res.end("Not found");
@@ -425,7 +448,7 @@ function serveUpload(req, res, pathname) {
   const size = statSync(file).size;
   const headers = {
     "Content-Type": types[path.extname(file)],
-    "Cache-Control": "public, max-age=31536000, immutable",
+    "Cache-Control": standIn ? "public, max-age=86400" : "public, max-age=31536000, immutable",
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'; sandbox",
     "Accept-Ranges": "bytes",
@@ -697,7 +720,9 @@ const server = http.createServer(async (req, res) => {
         a = a.filter((p) => (p.salePrice ?? p.price) >= Number(q.get("min")));
       if (q.get("max"))
         a = a.filter((p) => (p.salePrice ?? p.price) <= Number(q.get("max")));
+      if (q.get("offers") === "1") a = a.filter((p) => p.salePrice != null);
       const sort = q.get("sort");
+      const discount = (p) => (p.salePrice == null ? 0 : 1 - p.salePrice / p.price);
       a.sort((a, b) =>
         sort === "price-asc"
           ? (a.salePrice ?? a.price) - (b.salePrice ?? b.price)
@@ -705,7 +730,9 @@ const server = http.createServer(async (req, res) => {
             ? (b.salePrice ?? b.price) - (a.salePrice ?? a.price)
             : sort === "newest"
               ? b.id - a.id
-              : b.popularity - a.popularity,
+              : sort === "discount"
+                ? discount(b) - discount(a) || b.popularity - a.popularity
+                : b.popularity - a.popularity,
       );
       const total = a.length,
         page = Math.max(1, Number(q.get("page")) || 1),
@@ -967,6 +994,7 @@ const server = http.createServer(async (req, res) => {
         lowStock: ps.filter((p) => p.active && p.stock <= 5),
       });
     }
+    if (p === "/admin/uploads/heavy" && method === "GET") return reply(200, heavyPhotos());
     if (p === "/admin/products" && method === "GET")
       return reply(200, products());
     if (

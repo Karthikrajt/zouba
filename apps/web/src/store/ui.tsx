@@ -99,15 +99,19 @@ export function useCollections() {
 /** The 600px "-sm" twin of a still photo (bundled or uploaded). GIFs, videos and SVGs have none. */
 export const smallOf = (src: string) =>
   /^\/(?:assets|uploads)\/[\w.-]+\.(?:webp|jpe?g|png)$/i.test(src) && !/-sm\.\w+$/.test(src)
-    ? src.replace(/\.(\w+)$/, "-sm.$1")
+    ? src.replace(/\.(\w+)$/, "-sm.$1") + fresh(src)
     : "";
+/* Browsers were told to keep the old full-size "-sm" uploads for a year; this asks again. */
+const fresh = (src: string) => (src.startsWith("/uploads/") ? "?v=2" : "");
+/** The photo for large slots: for an upload, its "-lg" address, which the server keeps light. */
+const largeOf = (src: string) => (src.startsWith("/uploads/") ? src.replace(/\.(\w+)$/, "-lg.$1") : src);
 /**
  * srcSet/sizes for a photo: the browser downloads the small version where the photo is shown
  * small, and the full one only for large slots or sharp screens. `sizes` is the displayed width.
  */
 export const responsive = (src: string, sizes: string) => {
   const sm = smallOf(src);
-  return sm ? { srcSet: `${sm} 600w, ${src} 1200w`, sizes } : {};
+  return sm ? { srcSet: `${sm} 600w, ${largeOf(src)} 1200w`, sizes } : {};
 };
 
 /** A photo, or a silent looping video, for any media path. Pass `sizes` to allow the small photo. */
@@ -154,6 +158,10 @@ export function Media({
     />
   );
 }
+
+/** Whole-number discount, rounded down so an offer is never overstated. 0 when not on offer. */
+export const percentOff = (p: Product) =>
+  p.salePrice != null ? Math.floor((1 - p.salePrice / p.price) * 100 + 1e-9) : 0;
 
 export function Price({ p, large }: { p: Product; large?: boolean }) {
   return (
