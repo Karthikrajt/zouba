@@ -7,7 +7,7 @@ Studio → **Marketing** connects the store to Meta so you can run ads on Facebo
 - **Conversions API**: sends the same events from the store's server, so results still count when a browser blocks the Pixel.
 
 ## 1. Catalogue
-1. In Studio → Marketing, copy the **catalogue feed address** (`https://<your-site>/api/feeds/meta-catalog.csv`).
+1. In Studio → Marketing, copy a **catalogue feed address**: XML (`https://<your-site>/api/feeds/meta-catalog.xml`) or CSV (`https://<your-site>/api/feeds/meta-catalog.csv`). Both list the same products, so give Meta only one.
 2. In Meta Commerce Manager, go to Catalogue → Data sources → Add items → Data feed → **Scheduled feed**. Paste the address and choose daily updates.
 3. The feed lists active products with price and sale price in INR, stock, category, the product page link and photos.
    - Meta accepts only JPEG or PNG, so the store keeps a JPEG copy of every product photo you upload.

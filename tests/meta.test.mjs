@@ -7,6 +7,7 @@ import {
   GRAPH_VERSION,
   buildEvent,
   catalogCsv,
+  catalogXml,
   createMarketing,
   metaCookies,
   normalizePhone,
@@ -64,6 +65,36 @@ await test("catalogue CSV quotes values and skips products without a usable phot
   assert.equal(rows.length, 2);
   assert.match(rows[1], /"Ring ""Rose"""/);
   assert.match(rows[1], /"500\.00 INR","450\.00 INR"/);
+});
+
+await test("catalogue XML escapes text, repeats extra photos and omits empty fields", () => {
+  const item = { category: "Rings", price: 500, stock: 3, image: "/a.jpg", active: true, isDemo: false };
+  const xml = catalogXml({
+    products: [
+      { ...item, id: 1, sku: "A-1", name: 'Rose & "Gold" <set>', description: "Line one\u0007\nLine two 💍\ud83d", salePrice: 450, gallery: "/b.jpg|/none.webp|/c.jpg" },
+      { ...item, id: 2, sku: "B-1", name: "Plain", description: "", salePrice: null, stock: 0 },
+      { ...item, id: 3, sku: "C-1", name: "No photo", image: "/none.webp" },
+      { ...item, id: 4, sku: "D-1", name: "Demo", isDemo: true },
+    ],
+    origin: "https://shop.test",
+    brand: "ZOUBA",
+    includeDemo: false,
+    imageUrl: (src) => (src.endsWith(".jpg") ? "https://shop.test" + src : ""),
+  });
+  assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<rss version="2\.0" xmlns:g="http:\/\/base\.google\.com\/ns\/1\.0">/);
+  const items = xml.match(/<item>[\s\S]*?<\/item>/g);
+  assert.equal(items.length, 2, "no photo and demo products are left out");
+  assert.ok(items[0].includes("<g:title>Rose &amp; &quot;Gold&quot; &lt;set&gt;</g:title>"));
+  assert.ok(items[0].includes("<g:description>Line one\nLine two 💍</g:description>"));
+  assert.ok(items[0].includes("<g:price>500.00 INR</g:price>"));
+  assert.ok(items[0].includes("<g:sale_price>450.00 INR</g:sale_price>"));
+  assert.deepEqual(items[0].match(/<additional_image_link>[^<]*/g).map((x) => x.split(">")[1]), [
+    "https://shop.test/b.jpg",
+    "https://shop.test/c.jpg",
+  ]);
+  assert.ok(items[1].includes("<g:availability>out of stock</g:availability>"));
+  assert.ok(items[1].includes("<quantity_to_sell_on_facebook>0<"));
+  assert.ok(!/sale_price|additional_image_link/.test(items[1]));
 });
 
 await test("sending posts to the current Graph API with the event id; skipped when not configured", async () => {

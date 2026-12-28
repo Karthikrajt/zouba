@@ -57,4 +57,4 @@ Do not set `PORT`: Hostinger assigns it and the store reads it automatically.
 2. Open `https://zouba.in/#/account`, sign in with the admin email, then go to `/#/admin`.
 3. In Studio: add categories and products, fill in Settings (contacts, shipping, policies), Payments (Razorpay test keys first) and Marketing (Meta Pixel).
 4. In the Razorpay dashboard, set the webhook URL to `https://zouba.in/api/payments/webhook` (event `payment.captured`).
-5. In Meta Commerce Manager, the catalogue feed URL is `https://zouba.in/api/feeds/meta-catalog.csv`.
+5. In Meta Commerce Manager, the catalogue feed URL is `https://zouba.in/api/feeds/meta-catalog.xml` (or `.csv`; add only one).

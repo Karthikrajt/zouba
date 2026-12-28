@@ -877,8 +877,11 @@ export function MarketingConfiguration() {
   const [config, setConfig] = useState<MarketingConfig | null>(null),
     [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null),
     [busy, setBusy] = useState(false),
-    [copied, setCopied] = useState(false);
-  const feedUrl = location.origin + "/api/feeds/meta-catalog.csv";
+    [copied, setCopied] = useState("");
+  const feeds = ["xml", "csv"].map((format) => ({
+    format: format.toUpperCase(),
+    url: `${location.origin}/api/feeds/meta-catalog.${format}`,
+  }));
   const load = () =>
     call<MarketingConfig>("/admin/marketing")
       .then(setConfig)
@@ -896,26 +899,29 @@ export function MarketingConfiguration() {
       <Section
         id="mk-feed"
         title="Product catalogue for Meta"
-        intro="Your active products as a data feed. In Meta Commerce Manager, go to Catalogue → Data sources → Data feed, choose 'Scheduled feed' and paste this address."
+        intro="Your active products as a data feed. In Meta Commerce Manager, go to Catalogue → Data sources → Data feed, choose 'Scheduled feed' and paste one of these addresses. Both list the same products, so add only one."
       >
-        <div className="ad-row">
-          <input className="ad-mono" readOnly value={feedUrl} aria-label="Catalogue feed address" style={{ flex: 1 }} />
-          <button
-            type="button"
-            className="ad-btn"
-            onClick={() =>
-              navigator.clipboard?.writeText(feedUrl).then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              })
-            }
-          >
-            {copied ? "Copied" : "Copy"}
-          </button>
-          <a className="ad-btn ghost" href={feedUrl} target="_blank" rel="noreferrer">
-            Open
-          </a>
-        </div>
+        {feeds.map(({ format, url }) => (
+          <div className="ad-row" key={format}>
+            <input className="ad-mono" readOnly value={url} aria-label={`${format} catalogue feed address`} style={{ flex: 1 }} />
+            <button
+              type="button"
+              className="ad-btn"
+              aria-label={`Copy the ${format} feed address`}
+              onClick={() =>
+                navigator.clipboard?.writeText(url).then(() => {
+                  setCopied(format);
+                  setTimeout(() => setCopied(""), 2000);
+                })
+              }
+            >
+              {copied === format ? "Copied" : `Copy ${format}`}
+            </button>
+            <a className="ad-btn ghost" href={url} target="_blank" rel="noreferrer" aria-label={`Open the ${format} feed`}>
+              Open
+            </a>
+          </div>
+        ))}
         <p className="ad-note">
           Prices are in INR and photos are sent as JPEG, as Meta requires. Products without a usable
           photo are left out. Demo products are left out unless you include them below.

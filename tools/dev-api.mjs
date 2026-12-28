@@ -8,6 +8,7 @@ import {
   BROWSER_EVENTS,
   buildEvent,
   catalogCsv,
+  catalogXml,
   createMarketing,
   metaCookies,
   purchaseData,
@@ -581,7 +582,7 @@ const server = http.createServer(async (req, res) => {
       return reply(200, { status: "ok", mode: "local-sqlite-fallback" });
     if (p === "/marketing/config" && method === "GET")
       return reply(200, marketing.publicConfig());
-    if (p === "/feeds/meta-catalog.csv" && method === "GET") {
+    if ((p === "/feeds/meta-catalog.csv" || p === "/feeds/meta-catalog.xml") && method === "GET") {
       // Meta Commerce Manager fetches this on a schedule. Links must be absolute.
       const proto =
         (process.env.ZOUBA_TRUST_PROXY === "1" && String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim()) ||
@@ -591,7 +592,8 @@ const server = http.createServer(async (req, res) => {
       try {
         brand = JSON.parse(settings().contentJson || "{}").storeName?.trim() || brand;
       } catch {}
-      const csv = catalogCsv({
+      const xml = p.endsWith(".xml");
+      const feed = (xml ? catalogXml : catalogCsv)({
         products: products(),
         origin,
         brand,
@@ -599,10 +601,10 @@ const server = http.createServer(async (req, res) => {
         imageUrl: (src) => feedImageUrl(origin, src),
       });
       res.writeHead(200, {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": 'inline; filename="zouba-meta-catalog.csv"',
+        "Content-Type": `${xml ? "application/xml" : "text/csv"}; charset=utf-8`,
+        "Content-Disposition": `inline; filename="zouba-meta-catalog.${xml ? "xml" : "csv"}"`,
       });
-      return res.end(csv);
+      return res.end(feed);
     }
     if (p === "/track" && method === "POST") {
       // Browser events for Meta's Conversions API, only after the shopper accepted ads cookies.

@@ -69,46 +69,84 @@ export const purchaseData = (order) => ({
 const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
 const price = (n) => `${Number(n).toFixed(2)} INR`;
 /**
- * The catalogue as a Meta data-feed CSV. `imageUrl(path)` turns a stored image path into
- * a public JPEG/PNG URL (Meta does not accept WebP); it returns "" when none is available.
+ * The products both feeds list, as Meta catalogue fields. `imageUrl(path)` turns a stored image
+ * path into a public JPEG/PNG URL (Meta does not accept WebP); it returns "" when none is
+ * available, and a product without a usable photo is left out.
  */
-export function catalogCsv({ products, origin, brand, includeDemo, imageUrl }) {
-  const columns = [
-    "id", "title", "description", "availability", "condition", "price", "sale_price", "link",
-    "image_link", "additional_image_link", "brand", "product_type", "google_product_category",
-    "quantity_to_sell_on_facebook",
-  ];
-  const rows = products
+function catalogItems({ products, origin, brand, includeDemo, imageUrl }) {
+  return products
     .filter((p) => p.active && (includeDemo || !p.isDemo))
     .map((p) => {
       const image = imageUrl(p.image);
       if (!image) return null;
-      const extra = String(p.gallery || "")
-        .split("|")
-        .filter(Boolean)
-        .map(imageUrl)
-        .filter(Boolean)
-        .slice(0, 20);
-      return [
-        p.sku,
-        p.name,
+      return {
+        id: p.sku,
+        title: p.name,
         // Meta wants plain text without links; fall back to the name when empty.
-        String(p.description || p.name).replace(/https?:\/\/\S+/g, "").trim() || p.name,
-        p.stock > 0 ? "in stock" : "out of stock",
-        "new",
-        price(p.price),
-        p.salePrice != null ? price(p.salePrice) : "",
-        `${origin}/#/product/${p.id}`,
-        image,
-        extra.join(","),
+        description: String(p.description || p.name).replace(/https?:\/\/\S+/g, "").trim() || p.name,
+        availability: p.stock > 0 ? "in stock" : "out of stock",
+        condition: "new",
+        price: price(p.price),
+        sale_price: p.salePrice != null ? price(p.salePrice) : "",
+        link: `${origin}/#/product/${p.id}`,
+        image_link: image,
+        additional_image_link: String(p.gallery || "")
+          .split("|")
+          .filter(Boolean)
+          .map(imageUrl)
+          .filter(Boolean)
+          .slice(0, 20),
         brand,
-        p.category,
-        "Apparel & Accessories > Jewelry",
-        Math.max(0, p.stock),
-      ];
+        product_type: p.category,
+        google_product_category: "Apparel & Accessories > Jewelry",
+        quantity_to_sell_on_facebook: Math.max(0, p.stock),
+      };
     })
     .filter(Boolean);
-  return [columns, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
+const feedColumns = [
+  "id", "title", "description", "availability", "condition", "price", "sale_price", "link",
+  "image_link", "additional_image_link", "brand", "product_type", "google_product_category",
+  "quantity_to_sell_on_facebook",
+];
+/** The catalogue as a Meta data-feed CSV. Takes the same options as `catalogItems`. */
+export function catalogCsv(options) {
+  const rows = catalogItems(options).map((item) => feedColumns.map((c) => item[c]));
+  return [feedColumns, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
+const xmlEscapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
+const xmlText = (v) =>
+  String(v ?? "")
+    // Control characters and lone surrogates are not allowed in XML, even escaped.
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, "")
+    .replace(/[&<>"']/g, (c) => xmlEscapes[c]);
+/** Meta's docs show these without the `g:` prefix, which is for Google Merchant Center's fields. */
+const metaOnlyFields = new Set(["additional_image_link", "quantity_to_sell_on_facebook"]);
+/** The same catalogue as an RSS 2.0 XML feed with Google's `g:` product fields, which Meta also reads. */
+export function catalogXml(options) {
+  const tag = (name, value) => `<${name}>${xmlText(value)}</${name}>`;
+  const items = catalogItems(options).map((item) => {
+    const fields = Object.entries(item)
+      // One element per extra photo; empty fields (no sale price) are left out.
+      .flatMap(([name, value]) => (Array.isArray(value) ? value : [value]).map((v) => [name, v]))
+      .filter(([, value]) => value !== "")
+      .map(([name, value]) => "      " + tag(metaOnlyFields.has(name) ? name : "g:" + name, value));
+    return ["    <item>", ...fields, "    </item>"].join("\n");
+  });
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">',
+    "  <channel>",
+    "    " + tag("title", options.brand),
+    "    " + tag("link", options.origin),
+    "    " + tag("description", `${options.brand} product catalogue`),
+    ...items,
+    "  </channel>",
+    "</rss>",
+    "",
+  ].join("\n");
 }
 
 /** Marketing settings and sending, stored encrypted in the given database. */
