@@ -7,11 +7,13 @@ import {
   GRAPH_VERSION,
   buildEvent,
   catalogCsv,
+  catalogXml,
   createMarketing,
   metaCookies,
   normalizePhone,
   purchaseData,
 } from "../tools/meta-capi.mjs";
+import { seal } from "../tools/payment-core.mjs";
 
 const sha = (v) => createHash("sha256").update(v).digest("hex");
 
@@ -64,6 +66,57 @@ await test("catalogue CSV quotes values and skips products without a usable phot
   assert.equal(rows.length, 2);
   assert.match(rows[1], /"Ring ""Rose"""/);
   assert.match(rows[1], /"500\.00 INR","450\.00 INR"/);
+});
+
+await test("catalogue XML escapes text, repeats extra photos and omits empty fields", () => {
+  const item = { category: "Rings", price: 500, stock: 3, image: "/a.jpg", active: true, isDemo: false };
+  const xml = catalogXml({
+    products: [
+      { ...item, id: 1, sku: "A-1", name: 'Rose & "Gold" <set>', description: "Line one\u0007\nLine two 💍\ud83d", salePrice: 450, gallery: "/b.jpg|/none.webp|/c.jpg" },
+      { ...item, id: 2, sku: "B-1", name: "Plain", description: "", salePrice: null, stock: 0 },
+      { ...item, id: 3, sku: "C-1", name: "No photo", image: "/none.webp" },
+      { ...item, id: 4, sku: "D-1", name: "Demo", isDemo: true },
+    ],
+    origin: "https://shop.test",
+    brand: "ZOUBA",
+    includeDemo: false,
+    imageUrl: (src) => (src.endsWith(".jpg") ? "https://shop.test" + src : ""),
+  });
+  assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<rss version="2\.0" xmlns:g="http:\/\/base\.google\.com\/ns\/1\.0">/);
+  const items = xml.match(/<item>[\s\S]*?<\/item>/g);
+  assert.equal(items.length, 2, "no photo and demo products are left out");
+  assert.ok(items[0].includes("<g:title>Rose &amp; &quot;Gold&quot; &lt;set&gt;</g:title>"));
+  assert.ok(items[0].includes("<g:description>Line one\nLine two 💍</g:description>"));
+  assert.ok(items[0].includes("<g:price>500.00 INR</g:price>"));
+  assert.ok(items[0].includes("<g:sale_price>450.00 INR</g:sale_price>"));
+  assert.deepEqual(items[0].match(/<additional_image_link>[^<]*/g).map((x) => x.split(">")[1]), [
+    "https://shop.test/b.jpg",
+    "https://shop.test/c.jpg",
+  ]);
+  assert.ok(items[1].includes("<g:availability>out of stock</g:availability>"));
+  assert.ok(items[1].includes("<quantity_to_sell_on_facebook>0<"));
+  assert.ok(!/sale_price|additional_image_link/.test(items[1]));
+});
+
+await test("the live store has its Pixel by default; other hosts don't, and Studio can replace it or turn it off", () => {
+  const m = createMarketing(new DatabaseSync(":memory:"), randomBytes(32));
+  const save = (pixelId) => m.save({ pixelId, includeDemoInFeed: false }, "admin");
+  assert.equal(m.publicConfig("zouba.in").pixelId, "1120984797277252");
+  assert.equal(m.adminView("zouba.in").pixelId, "1120984797277252");
+  for (const host of [undefined, "localhost:5173", "preview.hostingersite.com", "zouba.in.example.test"])
+    assert.equal(m.publicConfig(host).pixelId, "", `no default on ${host}`);
+  save("123456789012345");
+  assert.equal(m.publicConfig("zouba.in").pixelId, "123456789012345");
+  save("");
+  assert.equal(m.publicConfig("zouba.in").pixelId, "", "a saved blank turns it off");
+});
+
+await test("settings saved before the default Pixel existed get it", () => {
+  const db = new DatabaseSync(":memory:");
+  const key = randomBytes(32);
+  const m = createMarketing(db, key);
+  db.prepare("INSERT INTO marketing VALUES(1,?)").run(seal({ pixelId: "", gaId: "G-AB12CD34EF" }, key));
+  assert.deepEqual(m.publicConfig("zouba.in"), { pixelId: "1120984797277252", gaId: "G-AB12CD34EF" });
 });
 
 await test("sending posts to the current Graph API with the event id; skipped when not configured", async () => {

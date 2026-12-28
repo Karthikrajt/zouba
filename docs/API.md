@@ -37,6 +37,7 @@ Base path `/api`. JSON camelCase. For mutations send `Content-Type: application/
 | GET | /marketing/config | Public | The store's Meta Pixel ID and Google Analytics measurement ID (both public by design) |
 | POST | /track | Public | Browser ads events (PageView, ViewContent, AddToCart, InitiateCheckout) for the Meta Conversions API; requires `consent: true`; 60/min per IP |
 | GET | /feeds/meta-catalog.csv | Public | Active products as a Meta catalogue data feed (JPEG photos, INR prices); demo products only when enabled |
+| GET | /feeds/meta-catalog.xml | Public | The same catalogue as an RSS 2.0 XML feed with `g:` product fields |
 | GET/PUT | /admin/marketing | Admin | Pixel ID, encrypted write-only Conversions API token, test event code, demo-in-feed switch, Google Analytics `gaId` (G-…; omitted keeps the saved one) |
 | POST | /admin/marketing/test | Admin | Sends one PageView to Meta to check the token |
 | POST | /admin/uploads | Admin | Raw file body (not JSON). JPG/PNG/WebP/GIF up to 10 MB or MP4/WebM up to 50 MB, type checked from the file's bytes; returns `{ path, kind }`. `?of=<name>` stores that upload's 600px "-sm" copy; with `&variant=feed` its JPEG catalogue copy ("-feed") |

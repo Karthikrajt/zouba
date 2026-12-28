@@ -570,6 +570,11 @@ await test("Meta catalogue feed lists active products in Meta's CSV format", asy
   assert.match(ruby, /"http:\/\/127\.0\.0\.1:5089\/#\/product\/2"/);
   assert.match(ruby, /\/assets\/product-2-feed\.jpg"/, "Meta gets JPEG, not WebP");
   assert.match(ruby, /"in stock"/);
+  const xml = await fetch("http://127.0.0.1:5089/api/feeds/meta-catalog.xml");
+  assert.match(xml.headers.get("content-type"), /^application\/xml/);
+  const items = (await xml.text()).match(/<item>[\s\S]*?<\/item>/g);
+  assert.equal(items.length, full.rows.length - 1, "XML and CSV list the same products");
+  assert.ok(items.some((i) => i.includes("<g:id>DEMO-002</g:id>") && i.includes("/assets/product-2-feed.jpg<")));
   await req("/admin/marketing", { method: "PUT", cookie: adminCookie, body: { pixelId: "", includeDemoInFeed: false } });
 });
 await test("marketing settings are admin-only, validated and never return the token", async () => {
