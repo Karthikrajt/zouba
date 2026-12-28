@@ -4,6 +4,8 @@
    --wine, --gold and --ivory are set from Admin → Settings.
    ========================================================================== */
 :root {
+  --page-title: clamp(34px, 3.6vw, 52px);
+  --hero-title: clamp(40px, 4.8vw, 68px);
   --wine: #710014;
   --gold: #c5a46d;
   --ivory: #faf7f2;
@@ -977,7 +979,7 @@ main.is-home {
   margin-bottom: clamp(22px, 2.6vw, 38px);
 }
 .section-head h2 {
-  font-size: clamp(34px, 4.2vw, 64px);
+  font-size: var(--page-title);
   flex-basis: 100%;
   max-width: 26ch;
 }
@@ -1650,7 +1652,7 @@ main.is-home {
 }
 .letter h2 {
   color: var(--ivory);
-  font-size: clamp(36px, 4.2vw, 62px);
+  font-size: var(--page-title);
   max-width: 16ch;
 }
 .letter h2 em {
@@ -2049,7 +2051,7 @@ main.is-home {
   overflow: hidden;
 }
 .page-hero h1 {
-  font-size: clamp(48px, 7vw, 108px);
+  font-size: var(--page-title);
   margin-bottom: 18px;
   position: relative;
 }
@@ -2190,7 +2192,7 @@ main.is-home {
   margin-bottom: 8px;
 }
 .coll-copy h2 {
-  font-size: clamp(40px, 4.6vw, 72px);
+  font-size: clamp(30px, 3vw, 44px);
   margin-bottom: 16px;
 }
 .coll-copy p {
@@ -2350,7 +2352,7 @@ main.is-home {
 }
 .about-hero-copy h1 {
   color: var(--ivory);
-  font-size: clamp(50px, 7vw, 110px);
+  font-size: var(--hero-title);
   margin-bottom: 24px;
 }
 .about-hero-copy h1 em {
@@ -2367,7 +2369,7 @@ main.is-home {
   font-size: 20px;
 }
 .about-quote h2 {
-  font-size: clamp(40px, 5.4vw, 80px);
+  font-size: var(--page-title);
   margin: 18px 0 22px;
 }
 .about-quote p {
@@ -2463,7 +2465,7 @@ main.is-home {
 }
 .cta-band h2 {
   color: var(--ivory);
-  font-size: clamp(40px, 5.4vw, 80px);
+  font-size: var(--page-title);
   margin-bottom: 36px;
 }
 .cta-band h2 em {
@@ -2537,7 +2539,7 @@ main.is-home {
   padding: clamp(48px, 7vw, 100px) var(--gutter) clamp(72px, 9vw, 130px);
 }
 .page > h1 {
-  font-size: clamp(44px, 6vw, 88px);
+  font-size: var(--page-title);
   margin-bottom: 18px;
 }
 .page > h2 {
@@ -2560,7 +2562,7 @@ main.is-home {
   padding: clamp(80px, 12vw, 160px) var(--gutter);
 }
 .empty h2 {
-  font-size: clamp(36px, 4vw, 56px);
+  font-size: clamp(30px, 3vw, 42px);
   margin-bottom: 30px;
 }
 .button-row {
@@ -2624,7 +2626,7 @@ main.is-home {
   gap: 18px;
 }
 .account-form h2 {
-  font-size: 36px;
+  font-size: 30px;
 }
 .account-links {
   display: flex;
@@ -2734,7 +2736,7 @@ main.is-home {
   color: var(--gold-deep);
 }
 .c-empty h1 {
-  font-size: clamp(44px, 6vw, 84px);
+  font-size: var(--page-title);
 }
 .c-empty p {
   color: var(--ink-2);
@@ -2756,7 +2758,7 @@ main.is-home {
   margin-bottom: 40px;
 }
 .c-head h1 {
-  font-size: clamp(48px, 6vw, 90px);
+  font-size: var(--page-title);
 }
 .c-count {
   color: var(--ink-2);
@@ -2971,7 +2973,7 @@ main.is-home {
   margin-bottom: 26px;
 }
 .k-head h1 {
-  font-size: clamp(48px, 6vw, 88px);
+  font-size: var(--page-title);
   margin-bottom: 28px;
 }
 .k-steps {
@@ -3609,7 +3611,7 @@ main.is-home {
   align-items: center;
 }
 .lst-hero-copy h1 {
-  font-size: clamp(60px, 8.4vw, 136px);
+  font-size: var(--hero-title);
   line-height: 0.92;
   margin: 26px 0 22px;
 }
@@ -4845,9 +4847,6 @@ main.is-home {
   }
 }
 @media (max-width: 760px) {
-  .lst-hero-copy h1 {
-    font-size: clamp(52px, 15vw, 76px);
-  }
   .lst-hero-art {
     height: 230px;
   }
