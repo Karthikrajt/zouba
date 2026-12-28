@@ -11,6 +11,7 @@ import {
   Icon,
   Media,
   Price,
+  percentOff,
   Stepper,
   cssVar,
   galleryOf,
@@ -98,7 +99,7 @@ export function ProductDetail({ id }: { id: number }) {
   const src = images[active] || images[0];
   const max = Math.min(20, p.stock);
   const unit = p.salePrice ?? p.price;
-  const off = p.salePrice != null ? Math.round((1 - p.salePrice / p.price) * 100) : 0;
+  const off = percentOff(p);
   const detailImage = galleryOf(p)[1] || p.image;
   return (
     <div className="pd" ref={root}>

@@ -30,12 +30,15 @@ export async function previewApi(path: string, options: RequestInit = {}): Promi
       if (q.get("category")) list = list.filter((p) => p.category === q.get("category"));
       if (q.get("min")) list = list.filter((p) => priceOf(p) >= Number(q.get("min")));
       if (q.get("max")) list = list.filter((p) => priceOf(p) <= Number(q.get("max")));
+      if (q.get("offers") === "1") list = list.filter((p) => p.salePrice != null);
       const sort = q.get("sort");
+      const discount = (p: DemoProduct) => (p.salePrice == null ? 0 : 1 - p.salePrice / p.price);
       list = [...list].sort((a, b) =>
         sort === "price-asc" ? priceOf(a) - priceOf(b)
           : sort === "price-desc" ? priceOf(b) - priceOf(a)
             : sort === "newest" ? b.id - a.id
-              : b.popularity - a.popularity,
+              : sort === "discount" ? discount(b) - discount(a) || b.popularity - a.popularity
+                : b.popularity - a.popularity,
       );
       const page = Math.max(1, Number(q.get("page")) || 1);
       const pageSize = Math.min(48, Math.max(1, Number(q.get("pageSize")) || 12));

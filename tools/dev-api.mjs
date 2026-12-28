@@ -695,7 +695,9 @@ const server = http.createServer(async (req, res) => {
         a = a.filter((p) => (p.salePrice ?? p.price) >= Number(q.get("min")));
       if (q.get("max"))
         a = a.filter((p) => (p.salePrice ?? p.price) <= Number(q.get("max")));
+      if (q.get("offers") === "1") a = a.filter((p) => p.salePrice != null);
       const sort = q.get("sort");
+      const discount = (p) => (p.salePrice == null ? 0 : 1 - p.salePrice / p.price);
       a.sort((a, b) =>
         sort === "price-asc"
           ? (a.salePrice ?? a.price) - (b.salePrice ?? b.price)
@@ -703,7 +705,9 @@ const server = http.createServer(async (req, res) => {
             ? (b.salePrice ?? b.price) - (a.salePrice ?? a.price)
             : sort === "newest"
               ? b.id - a.id
-              : b.popularity - a.popularity,
+              : sort === "discount"
+                ? discount(b) - discount(a) || b.popularity - a.popularity
+                : b.popularity - a.popularity,
       );
       const total = a.length,
         page = Math.max(1, Number(q.get("page")) || 1),

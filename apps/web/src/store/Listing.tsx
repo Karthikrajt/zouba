@@ -12,6 +12,7 @@ import {
   collections,
   cssVar,
   galleryOf,
+  percentOff,
   responsive,
   sameName,
   shopHref,
@@ -33,6 +34,7 @@ const sorts: [string, string][] = [
   ["newest", "Newest"],
   ["price-asc", "Price: low to high"],
   ["price-desc", "Price: high to low"],
+  ["discount", "Biggest discount"],
 ];
 const readDensity = () => {
   try {
@@ -46,7 +48,7 @@ const readDensity = () => {
 export function ShopCard({ p, index = 0 }: { p: Product; index?: number }) {
   const { add, quickView } = useStore();
   const alt = galleryOf(p)[1];
-  const off = p.salePrice != null ? Math.round((1 - p.salePrice / p.price) * 100) : 0;
+  const off = percentOff(p);
   return (
     <article className="lc reveal" style={cssVar("--i", index % 4)}>
       <div className="lc-media">
@@ -94,6 +96,7 @@ export function Shop() {
   const root = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState(params.get("search") || "");
   const [category, setCategory] = useState(params.get("category") || "");
+  const [offers, setOffers] = useState(params.get("offers") === "1");
   const [sort, setSort] = useState(params.get("sort") || "featured");
   const [min, setMin] = useState("");
   const [max, setMax] = useState("");
@@ -150,6 +153,7 @@ export function Shop() {
       const q = new URLSearchParams({ search, category, sort, page: String(page), pageSize: String(PAGE) });
       if (min) q.set("min", min);
       if (max) q.set("max", max);
+      if (offers) q.set("offers", "1");
       api<{ items: Product[]; total: number }>("/products?" + q)
         .then((d) => {
           if (!live) return;
@@ -163,16 +167,17 @@ export function Shop() {
       live = false;
       clearTimeout(t);
     };
-  }, [search, category, sort, min, max, page, retry]);
+  }, [search, category, offers, sort, min, max, page, retry]);
 
   useEffect(() => {
     // Keep filters shareable without a hashchange (which would remount this view).
     const q = new URLSearchParams();
     if (category) q.set("category", category);
+    if (offers) q.set("offers", "1");
     if (sort !== "featured") q.set("sort", sort);
     const qs = q.toString();
     history.replaceState(null, "", "#/shop" + (qs ? "?" + qs : ""));
-  }, [category, sort]);
+  }, [category, offers, sort]);
   useReveal(root, [items.length]);
   useParallax(root);
 
@@ -182,6 +187,7 @@ export function Shop() {
   };
   const clearAll = () => {
     setCategory("");
+    setOffers(false);
     setSearch("");
     setMin("");
     setMax("");
@@ -198,12 +204,13 @@ export function Shop() {
   const preset = pricePresets.find(([, a, b]) => a === min && b === max);
   const chips: [string, () => void][] = [
     ...(category ? [[category, () => set(setCategory)("")] as [string, () => void]] : []),
+    ...(offers ? [["On offer", () => set(setOffers)(false)] as [string, () => void]] : []),
     ...(search ? [[`“${search}”`, () => set(setSearch)("")] as [string, () => void]] : []),
     ...(min || max
       ? [[preset ? preset[0] : `${min ? money(Number(min)) : "₹0"} – ${max ? money(Number(max)) : "any"}`, () => { setMin(""); setMax(""); setPage(1); }] as [string, () => void]]
       : []),
   ];
-  const unfiltered = !category && !search && !min && !max;
+  const unfiltered = !category && !offers && !search && !min && !max;
   // Model photos (Settings → Homepage), with the collection's cover leading on a category page.
   const models = mediaListOf(content.shopModels, shopModelDefaults);
   const heroImages = current
@@ -233,6 +240,10 @@ export function Shop() {
           <h1 className="rise" style={cssVar("--d", "0.08s")}>
             {category ? (
               category
+            ) : offers ? (
+              <>
+                Offer <em>Zone</em>
+              </>
             ) : (
               <>
                 The <em>Collection</em>
@@ -242,6 +253,8 @@ export function Shop() {
           <p className="rise" style={cssVar("--d", "0.16s")}>
             {current
               ? current.blurb
+              : offers
+              ? "Pieces at a special price, while stocks last."
               : "Temple gold, ruby drops and pearls, chosen for festive mornings and every evening in between."}
           </p>
           <p className="lst-count rise" style={cssVar("--d", "0.24s")}>

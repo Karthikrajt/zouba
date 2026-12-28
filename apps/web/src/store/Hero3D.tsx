@@ -27,11 +27,18 @@ function whenIdle() {
 }
 
 /** The hero's interactive 3D jewel, with a still-image fallback. */
-export function Hero3D({ fallback }: { fallback: string }) {
+export function Hero3D({ fallback, active = true }: { fallback: string; active?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "fallback">(() =>
     webglAvailable() ? "loading" : "fallback",
   );
+  // Paused while another homepage banner is showing.
+  const shown = useRef(active);
+  const resync = useRef(() => {});
+  useEffect(() => {
+    shown.current = active;
+    resync.current();
+  }, [active]);
   useEffect(() => {
     if (state === "fallback" || !canvas.current) return;
     const el = canvas.current;
@@ -39,7 +46,8 @@ export function Hero3D({ fallback }: { fallback: string }) {
     let disposed = false;
     let visible = true;
     const still = reducedMotion();
-    const sync = () => handle?.setRunning(visible && !document.hidden);
+    const sync = () => handle?.setRunning(visible && shown.current && !document.hidden);
+    resync.current = sync;
     const io = new IntersectionObserver(([e]) => {
       visible = e.isIntersecting;
       sync();

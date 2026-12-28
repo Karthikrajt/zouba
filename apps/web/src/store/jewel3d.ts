@@ -245,7 +245,7 @@ export function mountJewel(canvas: HTMLCanvasElement, opts: JewelOptions = {}) {
     // Pull back on narrow screens so the floaters stay in frame
     camera.position.z = w / h < 0.8 ? 9.5 : 7.2;
     // The jhumka is taller than it is wide: shrink it on phones so the fringe clears the hero text.
-    jewel.scale.setScalar(w / h < 0.8 || w < 560 ? 0.78 : 1);
+    jewel.scale.setScalar(w / h < 0.8 || (w < 560 && w / h < 1.2) ? 0.78 : 1);
     camera.updateProjectionMatrix();
     if (!running) renderOnce();
   };

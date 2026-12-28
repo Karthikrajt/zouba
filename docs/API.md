@@ -7,7 +7,7 @@ Base path `/api`. JSON camelCase. For mutations send `Content-Type: application/
 | GET | /health | Public | Process health (not database readiness) |
 | GET | /settings | Public | Configured public contact/shipping settings |
 | GET | /categories | Public | Categories with at least one active product, in admin order; `?detail=1` adds each cover image |
-| GET | /products | Public | search, category, min, max, sort, page, pageSize |
+| GET | /products | Public | search, category, min, max, `offers=1` (only pieces with a sale price), sort (`newest`, `price-asc`, `price-desc`, `discount`; default featured), page, pageSize |
 | GET | /products/{id} | Public | Active product detail |
 | POST | /auth/register | Public | email, name, password (12–128 characters) |
 | POST | /auth/login | Public | email, password; issues cookie |

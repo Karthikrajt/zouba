@@ -24,7 +24,8 @@ export function useReveal(root: RefObject<HTMLElement | null>, deps: unknown[] =
             io.unobserve(e.target);
           }
       },
-      { rootMargin: "0px 0px -8% 0px", threshold: 0.12 },
+      // Start just before a section enters, so the next one never looks like empty space.
+      { rootMargin: "0px 0px 10% 0px" },
     );
     nodes.forEach((n) => io.observe(n));
     return () => io.disconnect();

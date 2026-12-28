@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { MediaUploader } from "./admin/ui";
-import { mediaPathRe } from "./lib";
+import { type Product, mediaPathRe } from "./lib";
 export type StoreContent = {
   storeName?: string;
   accentColor?: string;
@@ -12,6 +12,11 @@ export type StoreContent = {
   heroButton?: string;
   /** Homepage model portrait: a photo, GIF or video. */
   heroImage?: string;
+  /** Homepage "Offer zone" banner text; blank uses the biggest current discount. */
+  offerTitle?: string;
+  offerText?: string;
+  /** Product id shown as Pick of the week; blank rotates through the featured pieces weekly. */
+  pickOfWeek?: string;
   logo?: string;
   storyTitle?: string;
   storyBody?: string;
@@ -110,9 +115,15 @@ const homeFields = [
   ["heroTitle", "Hero title", false],
   ["heroDescription", "Hero introduction", true],
   ["heroButton", "Shop button label", false],
+  ["offerTitle", "Offer zone banner heading", false],
+  ["offerText", "Offer zone banner text", false],
   ["storyTitle", "Brand story heading", false],
   ["storyBody", "Brand story text", true],
 ] as const;
+const homeHints: Partial<Record<string, string>> = {
+  offerTitle: "Blank shows the biggest current discount, e.g. “Up to 40% off”.",
+  offerText: "The banner appears while any in-stock product has a sale price.",
+};
 const contactFields = [
   ["businessAddress", "Business address"],
   ["supportPhone", "Customer care phone"],
@@ -122,6 +133,7 @@ const contentKeys = [
   ...brandFields.map(([k]) => k),
   ...colorFields.map(([k]) => k),
   ...homeFields.map(([k]) => k),
+  "pickOfWeek",
   ...contactFields.map(([k]) => k),
 ];
 // "about" is edited in its own Settings section; the rest are plain text pages.
@@ -188,6 +200,36 @@ function Field({
       {children}
       {hint && <small>{hint}</small>}
     </label>
+  );
+}
+
+/** Chooses the homepage Pick of the week from the products on sale in the store. */
+function PickOfWeekField({ saved }: { saved: string }) {
+  const [value, setValue] = useState(saved);
+  const [products, setProducts] = useState<Product[]>([]);
+  useEffect(() => {
+    let live = true;
+    call<Product[]>("/admin/products")
+      .then((list) => live && setProducts(list.filter((p) => p.active)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <Field label="Pick of the week" hint="Automatic shows a different featured piece each week.">
+      <select name="pickOfWeek" value={value} onChange={(e) => setValue(e.target.value)}>
+        <option value="">Automatic</option>
+        {value && !products.some((p) => String(p.id) === value) && (
+          <option value={value}>Current choice (#{value})</option>
+        )}
+        {products.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name} ({p.sku})
+          </option>
+        ))}
+      </select>
+    </Field>
   );
 }
 
@@ -338,10 +380,12 @@ export function StoreConfiguration({
                 <Field
                   key={key}
                   label={label}
+                  hint={homeHints[key]}
                 >
                   <input name={key} maxLength={1000} defaultValue={str(key)} />
                 </Field>
               ))}
+            <PickOfWeekField saved={str("pickOfWeek")} />
           </div>
           {homeFields
             .filter(([, , long]) => long)

@@ -155,6 +155,10 @@ export function Media({
   );
 }
 
+/** Whole-number discount, rounded down so an offer is never overstated. 0 when not on offer. */
+export const percentOff = (p: Product) =>
+  p.salePrice != null ? Math.floor((1 - p.salePrice / p.price) * 100 + 1e-9) : 0;
+
 export function Price({ p, large }: { p: Product; large?: boolean }) {
   return (
     <span className={"price" + (large ? " large" : "")}>
