@@ -13,6 +13,7 @@ import {
   normalizePhone,
   purchaseData,
 } from "../tools/meta-capi.mjs";
+import { seal } from "../tools/payment-core.mjs";
 
 const sha = (v) => createHash("sha256").update(v).digest("hex");
 
@@ -95,6 +96,27 @@ await test("catalogue XML escapes text, repeats extra photos and omits empty fie
   assert.ok(items[1].includes("<g:availability>out of stock</g:availability>"));
   assert.ok(items[1].includes("<quantity_to_sell_on_facebook>0<"));
   assert.ok(!/sale_price|additional_image_link/.test(items[1]));
+});
+
+await test("the live store has its Pixel by default; other hosts don't, and Studio can replace it or turn it off", () => {
+  const m = createMarketing(new DatabaseSync(":memory:"), randomBytes(32));
+  const save = (pixelId) => m.save({ pixelId, includeDemoInFeed: false }, "admin");
+  assert.equal(m.publicConfig("zouba.in").pixelId, "1120984797277252");
+  assert.equal(m.adminView("zouba.in").pixelId, "1120984797277252");
+  for (const host of [undefined, "localhost:5173", "preview.hostingersite.com", "zouba.in.example.test"])
+    assert.equal(m.publicConfig(host).pixelId, "", `no default on ${host}`);
+  save("123456789012345");
+  assert.equal(m.publicConfig("zouba.in").pixelId, "123456789012345");
+  save("");
+  assert.equal(m.publicConfig("zouba.in").pixelId, "", "a saved blank turns it off");
+});
+
+await test("settings saved before the default Pixel existed get it", () => {
+  const db = new DatabaseSync(":memory:");
+  const key = randomBytes(32);
+  const m = createMarketing(db, key);
+  db.prepare("INSERT INTO marketing VALUES(1,?)").run(seal({ pixelId: "", gaId: "G-AB12CD34EF" }, key));
+  assert.deepEqual(m.publicConfig("zouba.in"), { pixelId: "1120984797277252", gaId: "G-AB12CD34EF" });
 });
 
 await test("sending posts to the current Graph API with the event id; skipped when not configured", async () => {

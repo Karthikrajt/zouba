@@ -9,7 +9,13 @@ import { seal, unseal } from "./payment-core.mjs";
 export const GRAPH_VERSION = "v27.0";
 /** Events the browser may ask the server to report. Purchase is only ever sent by the server. */
 export const BROWSER_EVENTS = ["PageView", "ViewContent", "AddToCart", "InitiateCheckout", "AddPaymentInfo"];
-const defaults = { pixelId: "", accessToken: "", testEventCode: "", includeDemoInFeed: false, gaId: "" };
+const defaults = { pixelId: "", accessToken: "", testEventCode: "", includeDemoInFeed: false, gaId: "", pixelOff: false };
+/**
+ * The live store's own Pixel, used there until Studio saves another ID or a blank one (off).
+ * Tied to the live address so local, test and preview copies never report to the real Pixel.
+ */
+const livePixelId = "1120984797277252";
+const liveHosts = ["zouba.in", "www.zouba.in"];
 /** A Google Analytics 4 measurement ID, e.g. G-AB12CD34EF. */
 export const gaIdRe = /^G-[A-Z0-9]{4,16}$/;
 
@@ -158,6 +164,9 @@ export function createMarketing(db, key, { fetcher = fetch, log = console.error 
     const row = db.prepare("SELECT data FROM marketing WHERE id=1").get();
     return row ? { ...defaults, ...unseal(row.data, key) } : { ...defaults };
   };
+  /** The Pixel ID in use for a request to `host`. Settings saved before `pixelOff` existed get the default. */
+  const activePixelId = (c, host) =>
+    c.pixelId || (!c.pixelOff && liveHosts.includes(String(host || "").toLowerCase()) ? livePixelId : "");
   const audit = (actor, event) =>
     db
       .prepare("INSERT INTO marketing_audit(actor,event,created_at) VALUES(?,?,?)")
@@ -206,14 +215,14 @@ export function createMarketing(db, key, { fetcher = fetch, log = console.error 
     read,
     send,
     /** Safe for anyone: the pixel and measurement ids are public by design. */
-    publicConfig: () => {
+    publicConfig: (host) => {
       const c = read();
-      return { pixelId: c.pixelId, gaId: c.gaId || "" };
+      return { pixelId: activePixelId(c, host), gaId: c.gaId || "" };
     },
-    adminView: () => {
+    adminView: (host) => {
       const c = read();
       return {
-        pixelId: c.pixelId,
+        pixelId: activePixelId(c, host),
         tokenConfigured: !!c.accessToken,
         testEventCode: c.testEventCode,
         includeDemoInFeed: c.includeDemoInFeed,
@@ -235,6 +244,8 @@ export function createMarketing(db, key, { fetcher = fetch, log = console.error 
       if (token.length > 1024 || /\s/.test(token)) throw Error("That access token doesn't look right.");
       const next = {
         pixelId,
+        // Studio shows the default ID in the field, so saving a blank one means "off".
+        pixelOff: !pixelId,
         testEventCode,
         includeDemoInFeed: input.includeDemoInFeed,
         gaId,

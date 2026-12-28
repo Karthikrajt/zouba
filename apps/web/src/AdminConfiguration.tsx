@@ -964,7 +964,7 @@ export function MarketingConfiguration() {
             intro="Find both in Meta Events Manager → your dataset (Pixel) → Settings. The Pixel runs in shoppers' browsers after they accept cookies; the Conversions API sends the same events from your server so ads still measure when browsers block the Pixel."
           >
             <div className="ad-fields-2">
-              <Field label="Pixel (dataset) ID" hint="Digits only, e.g. 1234567890123456">
+              <Field label="Pixel (dataset) ID" hint="Digits only, e.g. 1234567890123456. Leave blank to turn the Pixel off.">
                 <input name="pixelId" inputMode="numeric" defaultValue={config.pixelId} className="ad-mono" />
               </Field>
               <Field

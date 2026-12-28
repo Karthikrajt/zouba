@@ -581,7 +581,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/health")
       return reply(200, { status: "ok", mode: "local-sqlite-fallback" });
     if (p === "/marketing/config" && method === "GET")
-      return reply(200, marketing.publicConfig());
+      return reply(200, marketing.publicConfig(req.headers.host));
     if ((p === "/feeds/meta-catalog.csv" || p === "/feeds/meta-catalog.xml") && method === "GET") {
       // Meta Commerce Manager fetches this on a schedule. Links must be absolute.
       const proto =
@@ -642,7 +642,7 @@ const server = http.createServer(async (req, res) => {
       ]);
       return reply(202, {});
     }
-    if (p === "/admin/marketing" && method === "GET") return reply(200, marketing.adminView());
+    if (p === "/admin/marketing" && method === "GET") return reply(200, marketing.adminView(req.headers.host));
     if (p === "/admin/marketing" && method === "PUT") {
       try {
         return reply(200, marketing.save(body, user.id));

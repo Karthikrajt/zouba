@@ -17,6 +17,8 @@ Studio → **Marketing** connects the store to Meta so you can run ads on Facebo
 ## 2. Pixel and Conversions API
 1. In Meta Events Manager, open your dataset (Pixel) → Settings.
 2. Copy the **dataset / Pixel ID** into Studio.
+   - On zouba.in the store's own Pixel (`1120984797277252`) already runs by default. Save another ID to replace it, or a blank one to turn the Pixel off.
+   - Local, test and preview copies have no default Pixel.
 3. Under Conversions API, choose **Generate access token** and paste the token into Studio. Save.
    - The token is encrypted on the server and never shown again.
    - Leave the field blank to keep the saved token.
