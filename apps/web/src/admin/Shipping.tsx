@@ -71,7 +71,7 @@ export function ShippingPage({ notify }: { notify: Notify }) {
           </small>
         </label>
         {saved && (
-          <label className="ad-check-row">
+          <label className="ad-check-row" style={{ marginBottom: 16 }}>
             <input name={`clear${mode}Token`} type="checkbox" />
             Remove the saved {mode.toLowerCase()} token
           </label>

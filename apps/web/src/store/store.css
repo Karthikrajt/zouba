@@ -3165,6 +3165,13 @@ main.is-home {
   color: var(--ink-2);
   margin: 16px 0 !important;
 }
+.k-pin-ok {
+  color: #2f6b3f;
+  font-size: 13px;
+}
+#pin-check:empty {
+  display: none;
+}
 .k-coupon {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

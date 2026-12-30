@@ -20,6 +20,7 @@ import {
   money,
   api,
   send,
+  trackingUrl,
 } from "./lib";
 import { Admin } from "./admin/Admin";
 import { type Store, StoreCtx } from "./store/context";
@@ -575,6 +576,22 @@ function Checkout({
     setRequestId(createRequestId());
     setError("");
   };
+  // Whether the courier delivers to the PIN code. Empty while unknown, which never stops an order.
+  const [pinCheck, setPinCheck] = useState<"" | "yes" | "no">("");
+  const checkPin = async (input: HTMLInputElement) => {
+    const pin = input.value;
+    setPinCheck("");
+    input.setCustomValidity("");
+    if (!/^[1-9]\d{5}$/.test(pin)) return;
+    try {
+      const r = await api<{ checked: boolean; serviceable: boolean }>("/shipping/pincode/" + pin);
+      if (!r.checked || input.value !== pin) return;
+      setPinCheck(r.serviceable ? "yes" : "no");
+      if (!r.serviceable) input.setCustomValidity(PIN_REFUSED);
+    } catch {
+      // The server checks again when the order is placed.
+    }
+  };
   // Guests prove the order is theirs (retries, online payment) with this random key.
   const [guestKey] = useState(() => createRequestId());
   const guest = user ? {} : { guestKey };
@@ -841,9 +858,15 @@ function Checkout({
                   title="6-digit Indian PIN code"
                   required
                   autoComplete="postal-code"
+                  aria-invalid={pinCheck === "no"}
+                  aria-describedby="pin-check"
+                  onChange={(e) => checkPin(e.currentTarget)}
                 />
               </label>
             </div>
+            <p id="pin-check" role="status" className={pinCheck === "no" ? "error" : "k-pin-ok"}>
+              {pinCheck === "no" ? PIN_REFUSED : pinCheck === "yes" ? "✓ We deliver to this PIN code." : ""}
+            </p>
           </section>
           <section className="k-card" style={cssVar("--i", 2)}>
             <h2>
@@ -976,6 +999,7 @@ function Checkout({
     </div>
   );
 }
+const PIN_REFUSED = "Sorry, our courier doesn't deliver to this PIN code yet.";
 /** The coupon field in the order summary. Not a form of its own: it sits inside the checkout form. */
 function CouponBox({
   applied,
@@ -1063,6 +1087,7 @@ const orderStatusText: Record<string, string> = {
   Processing: "Being prepared",
   Shipped: "Shipped",
   Delivered: "Delivered",
+  Returned: "Returned to the store",
   Cancelled: "Cancelled",
 };
 const paymentText = (o: Order) =>
@@ -1188,6 +1213,14 @@ function Account({
                   </p>
                 )}
                 <b>{money(o.total)}</b>
+                {o.shipment?.mode === "live" && (
+                  <p>
+                    Delhivery tracking number:{" "}
+                    <a className="text-link" href={trackingUrl(o.shipment.waybill)} target="_blank" rel="noreferrer">
+                      {o.shipment.waybill}
+                    </a>
+                  </p>
+                )}
                 {o.paymentMode === "razorpay" &&
                   o.paymentStatus === "Unpaid" &&
                   o.status !== "Cancelled" && (

@@ -340,6 +340,7 @@ const payments = createPayments(db, root, {
 });
 const trackLimits = new Map();
 const couponLimits = new Map();
+const pinLimits = new Map();
 const publicAssets = path.join(root, "apps/web/public/assets");
 /** A public JPEG/PNG URL for a stored image, or "" (Meta's catalogue does not accept WebP). */
 function feedImageUrl(origin, src) {
@@ -837,6 +838,14 @@ const server = http.createServer(async (req, res) => {
         message:
           "Contact the store support address. Automated password reset is not enabled; no email has been sent.",
       });
+    if (/^\/shipping\/pincode\/[1-9]\d{5}$/.test(p) && method === "GET") {
+      const key = clientAddress(req);
+      const now = Date.now();
+      let l = pinLimits.get(key);
+      if (!l || l.until < now) pinLimits.set(key, (l = { count: 0, until: now + 60000 }));
+      if (++l.count > 20) return fail(429, "Too many requests.");
+      return reply(200, await shipping.checkPin(p.split("/")[3]));
+    }
     if (p === "/coupons/check" && method === "POST") {
       // Its own limit: slows down guessing codes without using up the shopper's order attempts.
       const key = clientAddress(req);
@@ -904,6 +913,9 @@ const server = http.createServer(async (req, res) => {
         (!user && !/^[0-9a-f-]{36}$/i.test(i.guestKey))
       )
         return fail(400, "Check your contact, Indian address and cart fields.");
+      // Before the repeat-request check: nothing may wait between that check and saving the order.
+      if (!(await shipping.checkPin(i.pin)).serviceable)
+        return fail(409, "Sorry, our courier doesn't deliver to this PIN code yet.");
       // Guests prove ownership of their order (retries, payment) with a random key; only its hash is kept.
       const guestKeyHash = user ? null : sha256(i.guestKey);
       const old = db
