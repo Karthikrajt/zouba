@@ -2,6 +2,7 @@
 import { createUserAdmin, insertUser, migrateUsers } from "./user-admin.mjs";
 import { createGoogleVerifier } from "./google-auth.mjs";
 import { createAnalytics } from "./ga4.mjs";
+import { cleanCode, createCoupons } from "./coupons.mjs";
 import http from "node:http";
 import { createPayments, loadConfigKey } from "./payment-routes.mjs";
 import {
@@ -332,8 +333,13 @@ function reportPurchase(order) {
     }),
   ]);
 }
-const payments = createPayments(db, root, { onPaid: reportPurchase });
+const coupons = createCoupons(db);
+const payments = createPayments(db, root, {
+  onPaid: reportPurchase,
+  orderProblem: coupons.paymentProblem,
+});
 const trackLimits = new Map();
+const couponLimits = new Map();
 const publicAssets = path.join(root, "apps/web/public/assets");
 /** A public JPEG/PNG URL for a stored image, or "" (Meta's catalogue does not accept WebP). */
 function feedImageUrl(origin, src) {
@@ -831,6 +837,30 @@ const server = http.createServer(async (req, res) => {
         message:
           "Contact the store support address. Automated password reset is not enabled; no email has been sent.",
       });
+    if (p === "/coupons/check" && method === "POST") {
+      // Its own limit: slows down guessing codes without using up the shopper's order attempts.
+      const key = clientAddress(req);
+      const now = Date.now();
+      let l = couponLimits.get(key);
+      if (!l || l.until < now) couponLimits.set(key, (l = { count: 0, until: now + 60000 }));
+      if (++l.count > 10) return fail(429, "Too many tries. Please wait a minute and try again.");
+      if (!Array.isArray(body.items) || !body.items.length || body.items.length > 50)
+        return fail(400, "Your bag is empty.");
+      const all = products();
+      let paise = 0;
+      for (const line of body.items) {
+        const product = all.find((x) => x.id === line?.productId && x.active);
+        if (!product || !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 20)
+          return fail(409, "An item in your bag is no longer available.");
+        paise += Math.round((product.salePrice ?? product.price) * 100) * line.quantity;
+      }
+      const result = coupons.quote(body.code, paise / 100, {
+        customerId: user?.id,
+        phone: body.phone,
+        email: body.email,
+      });
+      return result.error ? fail(409, result.error) : reply(200, result);
+    }
     // Order history needs an account; placing an order does not (guest checkout).
     if (p === "/orders" && method === "GET" && !user)
       return fail(401, "Please sign in to continue.");
@@ -884,6 +914,9 @@ const server = http.createServer(async (req, res) => {
         const owns = user
           ? old.customer_id === user.id
           : !!previous.guestKeyHash && previous.guestKeyHash === guestKeyHash;
+        // Never hand back an order priced with a different coupon from the one now on screen.
+        if (owns && (previous.couponCode || "") !== cleanCode(i.couponCode))
+          return fail(409, "Your coupon changed. Reload the page and try again.");
         return owns ? reply(200, publicOrder(previous)) : fail(409, "Request conflict.");
       }
       const s = settings();
@@ -936,6 +969,22 @@ const server = http.createServer(async (req, res) => {
               0,
             ) / 100,
           shipping = subtotal >= s.freeShippingThreshold ? 0 : s.shippingFee;
+        let coupon = null;
+        if (cleanCode(i.couponCode)) {
+          coupon = coupons.quote(i.couponCode, subtotal, {
+            customerId: user?.id,
+            phone: i.phone,
+            email: i.email,
+          });
+          // The shopper agreed to the discount they saw, so a different one is never charged silently.
+          if (!coupon.error && i.couponDiscount !== coupon.discount)
+            coupon.error = "The discount for this coupon has changed. Please apply it again.";
+          if (coupon.error) {
+            db.exec("ROLLBACK");
+            return fail(409, coupon.error);
+          }
+        }
+        const discount = coupon?.discount || 0;
         const order = {
           id: randomUUID(),
           customerId: user ? user.id : null,
@@ -949,8 +998,9 @@ const server = http.createServer(async (req, res) => {
           pin: i.pin,
           items,
           subtotal,
+          ...(coupon ? { couponCode: coupon.code, discount } : {}),
           shipping,
-          total: Math.round((subtotal + shipping) * 100) / 100,
+          total: Math.round((subtotal - discount + shipping) * 100) / 100,
           status:
             mode === "razorpay"
               ? "PendingPayment"
@@ -1150,6 +1200,7 @@ const server = http.createServer(async (req, res) => {
       return reply(200, {});
     }
     if (userAdmin.handle({ p, method, body, user, token, reply, fail })) return;
+    if (coupons.handle({ p, method, body, reply, fail })) return;
     if (p === "/admin/analytics/settings" && method === "GET") return reply(200, analytics.adminView());
     if (p === "/admin/analytics/settings" && method === "PUT") {
       try {

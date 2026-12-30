@@ -1,5 +1,5 @@
 import { createRequestId } from "./request-id";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource/cormorant-garamond/300.css";
 import "@fontsource/cormorant-garamond/400.css";
@@ -565,7 +565,16 @@ function Checkout({
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [requestId] = useState(() => createRequestId());
+  const [requestId, setRequestId] = useState(() => createRequestId());
+  const [coupon, setCoupon] = useState<{ code: string; discount: number } | null>(null);
+  const total = Math.round((subtotal - (coupon?.discount || 0) + shipping) * 100) / 100;
+  const form = useRef<HTMLFormElement>(null);
+  // A saved order keeps its price, so a different coupon needs a new order.
+  const changeCoupon = (c: typeof coupon) => {
+    setCoupon(c);
+    setRequestId(createRequestId());
+    setError("");
+  };
   // Guests prove the order is theirs (retries, online payment) with this random key.
   const [guestKey] = useState(() => createRequestId());
   const guest = user ? {} : { guestKey };
@@ -662,6 +671,7 @@ function Checkout({
       </section>
       <form
         className="k-layout"
+        ref={form}
         onSubmit={async (e) => {
           e.preventDefault();
           setError("");
@@ -673,7 +683,7 @@ function Checkout({
           track(
             "AddPaymentInfo",
             {
-              value: subtotal + shipping,
+              value: total,
               content_ids: cart.map((l) => l.product.sku),
               content_type: "product",
               num_items: cart.reduce((n, l) => n + l.quantity, 0),
@@ -688,6 +698,7 @@ function Checkout({
                 ...d,
                 requestId,
                 paymentMode,
+                ...(coupon ? { couponCode: coupon.code, couponDiscount: coupon.discount } : {}),
                 ...guest,
                 // Lets the server report this purchase to Meta, only if the shopper agreed.
                 consent: adsConsentGiven(),
@@ -912,14 +923,33 @@ function Checkout({
               </li>
             ))}
           </ul>
+          <CouponBox
+            applied={coupon}
+            busy={busy}
+            onChange={changeCoupon}
+            check={(code) => {
+              const d = new FormData(form.current!);
+              return api("/coupons/check", send("POST", {
+                code,
+                phone: d.get("phone"),
+                email: d.get("email"),
+                items: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+              }));
+            }}
+          />
           <p>
             Subtotal <span>{money(subtotal)}</span>
           </p>
+          {coupon && (
+            <p className="k-discount">
+              Coupon {coupon.code} <span>−{money(coupon.discount)}</span>
+            </p>
+          )}
           <p>
             Shipping <span>{shipping ? money(shipping) : "Free"}</span>
           </p>
           <p className="c-grand">
-            Total <span>{money(subtotal + shipping)}</span>
+            Total <span>{money(total)}</span>
           </p>
           {error && (
             <p className="error" role="alert">
@@ -943,6 +973,78 @@ function Checkout({
           </small>
         </aside>
       </form>
+    </div>
+  );
+}
+/** The coupon field in the order summary. Not a form of its own: it sits inside the checkout form. */
+function CouponBox({
+  applied,
+  busy,
+  check,
+  onChange,
+}: {
+  applied: { code: string; discount: number } | null;
+  busy: boolean;
+  check: (code: string) => Promise<{ code: string; discount: number }>;
+  onChange: (c: { code: string; discount: number } | null) => void;
+}) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
+  if (applied)
+    return (
+      <div className="k-coupon on">
+        <span role="status">
+          <b>{applied.code}</b> applied. You save {money(applied.discount)}.
+        </span>
+        <button type="button" className="text-link" disabled={busy} onClick={() => onChange(null)}>
+          Remove
+        </button>
+      </div>
+    );
+  const apply = async () => {
+    if (!code.trim() || checking || busy) return;
+    setError("");
+    setChecking(true);
+    try {
+      onChange(await check(code));
+      setCode("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setChecking(false);
+    }
+  };
+  return (
+    <div className="k-coupon">
+      <input
+        aria-label="Coupon code"
+        aria-invalid={!!error}
+        aria-describedby={error ? "coupon-error" : undefined}
+        placeholder="Coupon code"
+        autoComplete="off"
+        autoCapitalize="characters"
+        maxLength={30}
+        value={code}
+        onChange={(e) => {
+          setCode(e.target.value.toUpperCase());
+          setError("");
+        }}
+        onKeyDown={(e) => {
+          // Enter applies the code instead of placing the order.
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          void apply();
+        }}
+      />
+      <button type="button" disabled={checking || busy || !code.trim()} onClick={() => void apply()}>
+        {checking ? "Checking…" : "Apply"}
+      </button>
+      {error && (
+        <p className="error" id="coupon-error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -1080,6 +1182,11 @@ function Account({
                     {l.name} × {l.quantity} — {money(l.unitPrice * l.quantity)}
                   </p>
                 ))}
+                {!!o.discount && (
+                  <p>
+                    Coupon {o.couponCode} — −{money(o.discount)}
+                  </p>
+                )}
                 <b>{money(o.total)}</b>
                 {o.paymentMode === "razorpay" &&
                   o.paymentStatus === "Unpaid" &&

@@ -36,6 +36,7 @@ import { OrderDetail, OrdersList } from "./Orders";
 import { CustomerDetail, CustomersList } from "./Customers";
 import { ShippingPage } from "./Shipping";
 import { UsersPage } from "./Users";
+import { CouponsPage } from "./Coupons";
 import { Analytics } from "./analytics/Analytics";
 import {
   Categories,
@@ -74,6 +75,7 @@ const nav: { group: string; items: [id: string, label: string][] }[] = [
       ["products", "Products"],
       ["inventory", "Inventory"],
       ["categories", "Categories"],
+      ["coupons", "Coupons"],
     ],
   },
   { group: "Insights", items: [["analytics", "Analytics"], ["reports", "Sales reports"]] },
@@ -94,6 +96,7 @@ const intro: Record<string, string> = {
   products: "Your catalogue: pricing, visibility and product details.",
   inventory: "Keep stock levels accurate so customers only buy what you have.",
   categories: "How products are grouped across the storefront.",
+  coupons: "Codes customers type at checkout for money off, on top of any sale price.",
   reports: "Sales and order figures from your recorded orders.",
   analytics: "Visitors, traffic sources, engagement and ecommerce from Google Analytics 4.",
   payments: "How customers pay, and your Razorpay credentials.",
@@ -229,6 +232,7 @@ export function Admin({
     );
   else if (section === "customers")
     body = sub ? <CustomerDetail id={sub} data={data} /> : <CustomersList data={data} />;
+  else if (section === "coupons") body = <CouponsPage notify={notify} />;
   else if (section === "users") body = <UsersPage notify={notify} />;
   else if (section === "products")
     body = sub ? (
@@ -925,7 +929,7 @@ function Reports({ data }: { data: AdminData }) {
       const k = String(l.productId ?? l.name);
       const s = sold.get(k) || { name: l.name, units: 0, revenue: 0, id: l.productId };
       s.units += l.quantity;
-      s.revenue += l.unitPrice * l.quantity;
+      s.revenue += l.unitPrice * l.quantity * afterCoupon(o);
       sold.set(k, s);
     }
   const best = [...sold.values()].sort((a, b) => b.units - a.units).slice(0, 5);
@@ -1062,13 +1066,16 @@ function Reports({ data }: { data: AdminData }) {
 const SLICE = { blue: "#257de0", yellow: "#f2a600", magenta: "#ee7fac", green: "#008a17", other: "#b4aca2" };
 type Slice = { key: string; label: string; value: number; color: string };
 
+/** The share of an order's product value left after its coupon, spread evenly over the items. */
+const afterCoupon = (o: Order) => (o.discount && o.subtotal ? 1 - o.discount / o.subtotal : 1);
+
 /** Order value by product category: the top three get colours, the rest fold into Other. */
 function salesByCategory(orders: Order[], products: Product[]): Slice[] {
   const totals = new Map<string, number>();
   for (const o of orders)
     for (const l of o.items) {
       const c = products.find((p) => p.id === l.productId)?.category || "Uncategorised";
-      totals.set(c, (totals.get(c) || 0) + l.unitPrice * l.quantity);
+      totals.set(c, (totals.get(c) || 0) + l.unitPrice * l.quantity * afterCoupon(o));
     }
   const ranked = [...totals].sort((a, b) => b[1] - a[1]);
   const colors = [SLICE.blue, SLICE.yellow, SLICE.green, SLICE.magenta];

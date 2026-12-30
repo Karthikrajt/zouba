@@ -193,7 +193,8 @@ export function OrderDetail({ id, data }: { id: string; data: AdminData }) {
   const step = stepIndex[o.status] ?? 0;
   const subtotal =
     o.subtotal ?? o.items.reduce((n, l) => n + l.unitPrice * l.quantity, 0);
-  const shipping = o.shipping ?? o.total - subtotal;
+  const discount = o.discount || 0;
+  const shipping = o.shipping ?? o.total - subtotal + discount;
   const collectsCash =
     ["cod", "manual"].includes(o.paymentMode || "manual") && o.paymentStatus === "Unpaid";
   const change = async (status: string, cashReceived?: boolean) => {
@@ -378,6 +379,12 @@ export function OrderDetail({ id, data }: { id: string; data: AdminData }) {
               <dt>Subtotal</dt>
               <dd>{money(subtotal)}</dd>
             </div>
+            {discount > 0 && (
+              <div>
+                <dt>Coupon {o.couponCode}</dt>
+                <dd>−{money(discount)}</dd>
+              </div>
+            )}
             <div>
               <dt>Shipping</dt>
               <dd>{shipping ? money(shipping) : "Free"}</dd>
