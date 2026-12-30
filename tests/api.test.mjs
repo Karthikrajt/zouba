@@ -783,6 +783,49 @@ await test("Studio analytics: admin-only, demo until connected, validated settin
   assert.equal((await req("/admin/analytics/settings", { method: "PUT", cookie: customerCookie, body: { propertyId: "412345678" } })).status, 403);
 });
 
+await test("coupons: Studio manages them; the server prices the order and enforces the limits", async () => {
+  const ip = { "X-Forwarded-For": "203.0.113.40" };
+  const admin = (method, body, code = "", cookie = adminCookie) =>
+    req("/admin/coupons" + (code && "/" + code), { method, cookie, body });
+  const coupon = { code: "new20", type: "percent", value: 20, minOrder: 100, maxUses: 5, active: true };
+  assert.equal((await admin("POST", coupon, "", customerCookie)).status, 403);
+  assert.equal((await admin("POST", { ...coupon, value: 100 })).status, 400);
+  assert.equal((await admin("POST", coupon)).data.code, "NEW20");
+  assert.equal((await admin("POST", coupon)).status, 409);
+
+  const p = (await req("/products/7")).data;
+  assert.equal((await admin("PUT", coupon, "NOPE99")).status, 404);
+  await req("/admin/products/7", { method: "PUT", cookie: adminCookie, body: { ...p, stock: 20, salePrice: p.price / 2 } });
+  const items = [{ productId: 7, quantity: 2 }];
+  const subtotal = p.price;
+  const buyer = { ...checkout, phone: "9111111111", email: "coupon@example.test", guestKey: randomUUID(), paymentMode: "cod", items };
+  const check = (body) => req("/coupons/check", { method: "POST", headers: ip, body: { items, ...body } });
+  const place = (body) => req("/orders", { method: "POST", headers: ip, body: { ...buyer, requestId: randomUUID(), ...body } });
+
+  const quoted = await check({ code: " New20 " });
+  assert.deepEqual(quoted.data, { code: "NEW20", discount: Math.floor(subtotal * 20) / 100 }, "comes off the sale price");
+  const { discount } = quoted.data;
+  assert.match((await check({ code: "WRONG" })).data.error, /isn't valid/);
+
+  assert.equal((await place({ couponCode: "NEW20", couponDiscount: discount + 100 })).status, 409, "never charges a different discount");
+  assert.equal((await req("/products/7")).data.stock, 20, "a refused order keeps the stock");
+  const requestId = randomUUID();
+  const placed = await place({ requestId, couponCode: "NEW20", couponDiscount: discount });
+  assert.equal(placed.status, 200);
+  assert.equal(placed.data.subtotal, subtotal);
+  assert.equal(placed.data.discount, discount);
+  assert.equal(placed.data.total, Math.round((subtotal - discount + placed.data.shipping) * 100) / 100);
+  assert.equal((await place({ requestId, couponCode: "NEW20", couponDiscount: discount })).data.id, placed.data.id);
+  assert.equal((await place({ requestId })).status, 409, "a retry with another coupon doesn't reuse the old price");
+  assert.match((await place({ couponCode: "NEW20", couponDiscount: discount })).data.error, /already used/);
+
+  const listed = (await admin("GET")).data.find((c) => c.code === "NEW20");
+  assert.equal(listed.uses, 1);
+  assert.equal(listed.discountGiven, discount);
+  assert.equal((await admin("PUT", { ...coupon, active: false }, "NEW20")).status, 200);
+  assert.match((await check({ code: "NEW20" })).data.error, /isn't valid/);
+});
+
 child.kill();
 certs.close();
 rmSync(dir, { recursive: true, force: true });

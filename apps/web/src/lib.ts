@@ -36,6 +36,9 @@ export type Order = {
   state: string;
   pin: string;
   subtotal?: number;
+  /** Set when a coupon was used: its code and the money taken off the subtotal. */
+  couponCode?: string;
+  discount?: number;
   shipping?: number;
   total: number;
   status: string;

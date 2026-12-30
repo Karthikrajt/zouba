@@ -29,8 +29,11 @@ export function loadConfigKey(root) {
     writeFileSync(keyFile, randomBytes(32), { mode: 0o600, flag: "wx" });
   return readFileSync(keyFile);
 }
-/** `onPaid(order)` runs after an order first becomes paid (e.g. to report a Purchase). */
-export function createPayments(db, root, { onPaid } = {}) {
+/**
+ * `onPaid(order)` runs after an order first becomes paid (e.g. to report a Purchase).
+ * `orderProblem(order)` returns why an unpaid order can no longer be paid, or "".
+ */
+export function createPayments(db, root, { onPaid, orderProblem } = {}) {
   db.exec(
     "CREATE TABLE IF NOT EXISTS integrations(id INTEGER PRIMARY KEY,data TEXT NOT NULL);CREATE TABLE IF NOT EXISTS payment_attempts(order_id TEXT PRIMARY KEY,provider_id TEXT UNIQUE,data TEXT NOT NULL);CREATE TABLE IF NOT EXISTS webhook_events(id TEXT PRIMARY KEY);CREATE TABLE IF NOT EXISTS payment_audit(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,event TEXT NOT NULL,created_at TEXT NOT NULL);",
   );
@@ -203,6 +206,9 @@ export function createPayments(db, root, { onPaid } = {}) {
           o.status === "Cancelled"
         )
           return (fail(409, "Order is not payable."), true);
+        const problem = orderProblem?.(o);
+        if (problem)
+          return (fail(409, problem + " Please place a new order."), true);
         const c = read();
         if (!publicOptions().enabled || c.mode !== o.gatewayMode)
           return (
