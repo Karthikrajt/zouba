@@ -154,7 +154,7 @@ export function CustomerDetail({ id, data }: { id: string; data: AdminData }) {
       }),
     ).values(),
   ];
-  const open = orders.filter((o) => o.status !== "Delivered" && o.status !== "Cancelled").length;
+  const open = orders.filter((o) => !["Delivered", "Returned", "Cancelled"].includes(o.status)).length;
   return (
     <div className="ad-stack">
       <a className="ad-back" href="#/admin/customers">

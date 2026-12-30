@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { type Order, api, money, send } from "../lib";
 import type { AdminData } from "./Admin";
+import { ShipmentCard } from "./Shipping";
 import {
   Card,
   Dialog,
@@ -33,6 +34,7 @@ const filters: [key: string, label: string, test: (o: Order) => boolean][] = [
   ],
   ["Shipped", "Shipped", (o) => o.status === "Shipped"],
   ["Delivered", "Delivered", (o) => o.status === "Delivered"],
+  ["Returned", "Returned", (o) => o.status === "Returned"],
   ["Cancelled", "Cancelled", (o) => o.status === "Cancelled"],
   ["cash", "Cash pending", cashPending],
   ["refund", "Refund due", (o) => o.paymentStatus === "RefundRequired"],
@@ -56,7 +58,7 @@ export function OrdersList({
     (o) =>
       test(o) &&
       (!term ||
-        [o.id, o.name, o.email, o.phone, o.city, ...o.items.map((l) => l.name)]
+        [o.id, o.name, o.email, o.phone, o.city, o.shipment?.waybill || "", ...o.items.map((l) => l.name)]
           .join(" ")
           .toLowerCase()
           .includes(term)),
@@ -67,7 +69,7 @@ export function OrdersList({
         <div className="ad-tabs" role="tablist" aria-label="Filter orders">
           {filters.map(([key, label, t]) => {
             const n = orders.filter(t).length;
-            if ((key === "refund" || key === "cash") && !n) return null;
+            if ((key === "refund" || key === "cash" || key === "Returned") && !n) return null;
             return (
               <button
                 key={key}
@@ -243,7 +245,22 @@ export function OrderDetail({ id, data }: { id: string; data: AdminData }) {
       setBusy("");
     }
   };
-  const actions = nextSteps[o.status] || [];
+  const restock = async () => {
+    setBusy("restock");
+    try {
+      await api("/admin/orders/" + o.id + "/restock", { method: "PUT" });
+      notify("The items are back in stock.");
+      reload();
+    } catch (e) {
+      notify((e as Error).message, "bad");
+    } finally {
+      setBusy("");
+    }
+  };
+  // A booked parcel is cancelled first, on the Delhivery card.
+  const actions = (nextSteps[o.status] || []).filter(
+    ([status]) => status !== "Cancelled" || (!o.shipment && !o.booking),
+  );
   return (
     <div className="ad-stack">
       <a className="ad-back" href="#/admin/orders">
@@ -290,6 +307,20 @@ export function OrderDetail({ id, data }: { id: string; data: AdminData }) {
             {o.paymentStatus === "RefundRequired" &&
               " It was paid, so a refund is due through your payment provider."}
           </span>
+        </div>
+      ) : o.status === "Returned" ? (
+        <div className="ad-banner info">
+          <Icon name="alert" />
+          <span>
+            This parcel came back.
+            {o.paymentStatus === "Paid" && " The customer paid, so refund them in Razorpay if one is due."}
+            {o.restockedAt ? " The items are back in stock." : " Check the items before putting them back in stock."}
+          </span>
+          {!o.restockedAt && (
+            <button className="ad-btn sm" disabled={!!busy} onClick={restock}>
+              Put back in stock
+            </button>
+          )}
         </div>
       ) : (
         <Card>
@@ -393,6 +424,7 @@ export function OrderDetail({ id, data }: { id: string; data: AdminData }) {
               {o.city}, {o.state} {o.pin}
             </address>
           </Card>
+          <ShipmentCard key={o.id} order={o} data={data} />
           <Card title="Payment">
             <dl className="ad-dl">
               <div>

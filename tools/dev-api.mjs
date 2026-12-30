@@ -13,6 +13,7 @@ import {
   metaCookies,
   purchaseData,
 } from "./meta-capi.mjs";
+import { createShipping } from "./delhivery.mjs";
 import { DatabaseSync } from "node:sqlite";
 import {
   scryptSync,
@@ -164,6 +165,11 @@ const saveProduct = (p) =>
 const sha256 = (v) => createHash("sha256").update(String(v)).digest("hex");
 /** An order as sent to its customer: without the guest key hash. */
 const publicOrder = ({ guestKeyHash, tracking, ...rest }) => rest;
+/** An order in the customer's own history: of the shipment, only what they need to follow it. */
+const customerOrder = ({ shipment, booking, pastShipments, ...order }) => ({
+  ...publicOrder(order),
+  ...(shipment ? { shipment: { waybill: shipment.waybill, mode: shipment.mode } } : {}),
+});
 /* Media paths: bundled files under /assets, or admin uploads named by the server. */
 const imagePath =
   /^\/(?:assets\/[a-zA-Z0-9_.-]+|uploads\/[a-f0-9]{32})\.(?:webp|png|jpe?g|gif)$/;
@@ -293,6 +299,10 @@ async function receiveUpload(req, of = "", variant = "sm") {
   return { path: "/uploads/" + name, kind: kind.kind, size };
 }
 const marketing = createMarketing(db, loadConfigKey(root));
+// ZOUBA_DELHIVERY_URL exists for the tests, which run their own stand-in for Delhivery.
+const shipping = createShipping(db, loadConfigKey(root), { baseUrl: process.env.ZOUBA_DELHIVERY_URL });
+// Studio also refreshes tracking when orders are opened, for hosts that put an idle app to sleep.
+setInterval(shipping.syncIfDue, 5 * 60 * 1000).unref();
 const analytics = createAnalytics(db, loadConfigKey(root));
 // ZOUBA_GOOGLE_CERTS_URL exists for the tests, which sign tokens with their own key.
 const verifyGoogle = createGoogleVerifier(
@@ -601,6 +611,7 @@ const server = http.createServer(async (req, res) => {
       return fail(user ? 403 : 401, "Administrator access required.");
     if (await payments.handle({ p, method, body, raw, req, user, reply, fail }))
       return;
+    if (await shipping.handle({ p, method, body, user, reply, fail, res, publicOrder })) return;
     if (p === "/health")
       return reply(200, { status: "ok", mode: "local-sqlite-fallback" });
     if (p === "/marketing/config" && method === "GET")
@@ -831,7 +842,7 @@ const server = http.createServer(async (req, res) => {
             "SELECT data FROM orders WHERE customer_id=? ORDER BY rowid DESC",
           )
           .all(user.id)
-          .map((r) => JSON.parse(r.data)),
+          .map((r) => customerOrder(JSON.parse(r.data))),
       );
     if (
       ["/orders", "/payments/create", "/payments/verify"].includes(p) &&
@@ -1198,7 +1209,8 @@ const server = http.createServer(async (req, res) => {
       customers.sort((a, b) => (b.lastOrderAt || "").localeCompare(a.lastOrderAt || ""));
       return reply(200, customers);
     }
-    if (p === "/admin/orders" && method === "GET")
+    if (p === "/admin/orders" && method === "GET") {
+      shipping.syncIfDue();
       return reply(
         200,
         db
@@ -1206,6 +1218,7 @@ const server = http.createServer(async (req, res) => {
           .all()
           .map((r) => publicOrder(JSON.parse(r.data))),
       );
+    }
     if (/^\/admin\/orders\/[0-9a-f-]+\/status$/.test(p) && method === "PUT") {
       const id = p.split("/")[3];
       const row = db.prepare("SELECT data FROM orders WHERE id=?").get(id);
@@ -1216,12 +1229,15 @@ const server = http.createServer(async (req, res) => {
           PendingManualConfirmation: ["Confirmed", "Cancelled"],
           Confirmed: ["Processing", "Cancelled"],
           Processing: ["Shipped", "Cancelled"],
-          Shipped: ["Delivered"],
+          Shipped: ["Delivered", "Returned"],
           Delivered: [],
+          Returned: [],
           Cancelled: [],
         };
       if (!allowed[o.status]?.includes(body.status))
         return fail(409, "This status transition is not allowed.");
+      if (body.status === "Cancelled" && (o.shipment || o.booking))
+        return fail(409, "Cancel the Delhivery shipment first, then the order.");
       const cashOrder =
         ["cod", "manual"].includes(o.paymentMode || "manual") &&
         o.paymentStatus === "Unpaid";
@@ -1259,6 +1275,29 @@ const server = http.createServer(async (req, res) => {
         db.exec("ROLLBACK");
         throw e;
       }
+    }
+    if (/^\/admin\/orders\/[0-9a-f-]+\/restock$/.test(p) && method === "PUT") {
+      // Returned parcels go back into stock only when an admin has checked the items.
+      const id = p.split("/")[3];
+      const row = db.prepare("SELECT data FROM orders WHERE id=?").get(id);
+      if (!row) return fail(404, "Order not found.");
+      const o = JSON.parse(row.data);
+      if (o.status !== "Returned" || o.restockedAt)
+        return fail(409, "Only a returned order can go back into stock, and only once.");
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        for (const l of o.items) {
+          const product = products().find((x) => x.id === l.productId);
+          if (product) saveProduct({ ...product, stock: product.stock + l.quantity });
+        }
+        o.restockedAt = new Date().toISOString();
+        db.prepare("UPDATE orders SET data=? WHERE id=?").run(JSON.stringify(o), id);
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+      return reply(200, publicOrder(o));
     }
     if (/^\/admin\/orders\/[0-9a-f-]+\/cash-received$/.test(p) && method === "PUT") {
       const id = p.split("/")[3];
