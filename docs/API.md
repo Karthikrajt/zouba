@@ -16,6 +16,9 @@ Base path `/api`. JSON camelCase. For mutations send `Content-Type: application/
 | POST | /auth/recovery | Public | Honest manual-support message; sends no email |
 | GET | /orders | Customer | Current user's order history |
 | POST | /orders | Customer | Validated unpaid manual order request |
+| POST | /coupons/check | Public | `code`, `items`, optional `phone` and `email`: returns `{ code, discount }`, or 409 with the reason. 10/min per IP |
+| GET/POST | /admin/coupons | Admin | List coupons with `uses` and `discountGiven` / create one: `code`, `type` (`percent` or `flat`), `value`, `minOrder`, `maxDiscount` (percent only), `endsOn` (YYYY-MM-DD, end of day in India), `maxUses`, `active` |
+| PUT | /admin/coupons/{code} | Admin | Change everything except the code |
 | GET | /admin/overview | Admin | Order/customer/product counts, paid revenue, low stock |
 | GET | /admin/uploads/heavy | Admin | Uploaded photos over 600 KB that have no light JPEG copy yet |
 | GET/POST | /admin/products | Admin | List/create products |
@@ -71,3 +74,5 @@ Webhook requests omit X-Zouba-Request/Origin checks because they are authenticat
 Store settings accept contentJson for branding/homepage/contact/policy content; secrets are never part of that field. See ADMIN-AND-PAYMENTS.md for configuration, constraints and reconciliation limits.
 
 **Guest checkout:** `POST /orders` works without signing in. Guests send a random `guestKey` (UUID); the server keeps only its SHA-256 hash. Retrying with the same `requestId` and key returns the same order, and `/payments/create` and `/payments/verify` accept the key instead of a session. Order history (`GET /orders`) still needs an account. Orders may include `consent: true` and `pageUrl` so the server can report the purchase to Meta.
+
+**Coupons:** `POST /orders` accepts `couponCode` with `couponDiscount`, the discount the shopper was shown. The server works the discount out again and refuses the order (409) if the code is no longer valid or the amount differs. The discount comes off the product subtotal only: `total = subtotal - discount + shipping`, and free shipping is judged on the subtotal before the coupon. Orders store `couponCode` and `discount`. Each customer (account, phone or email) can use a code once. Cancelled orders give the use back; unpaid online orders do not count for that customer, and hold a place in the total limit for 30 minutes. `/payments/create` checks the limits again.
