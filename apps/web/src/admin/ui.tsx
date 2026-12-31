@@ -33,6 +33,7 @@ const paths: Record<string, string> = {
   grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
   list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
   external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  shipping: "M3 6h11v10H3zM14 9h4l3 3v4h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   truck: "M3 6h11v10H3zM14 9h4l3 3v4h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z",
   customers: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4.2-6 8-6s7 2 8 6",
@@ -71,6 +72,7 @@ export const STATUSES = [
   "Processing",
   "Shipped",
   "Delivered",
+  "Returned",
   "Cancelled",
 ] as const;
 
@@ -81,6 +83,7 @@ const statusInfo: Record<string, [label: string, tone: string]> = {
   Processing: ["Processing", "info"],
   Shipped: ["Shipped", "accent"],
   Delivered: ["Delivered", "good"],
+  Returned: ["Returned", "muted"],
   Cancelled: ["Cancelled", "muted"],
 };
 export const statusLabel = (s: string) => statusInfo[s]?.[0] || s;
@@ -109,7 +112,10 @@ export const nextSteps: Record<string, [status: string, label: string][]> = {
     ["Shipped", "Mark as shipped"],
     ["Cancelled", "Cancel order"],
   ],
-  Shipped: [["Delivered", "Mark as delivered"]],
+  Shipped: [
+    ["Delivered", "Mark as delivered"],
+    ["Returned", "Mark as returned"],
+  ],
 };
 
 export function StatusPill({ status }: { status: string }) {

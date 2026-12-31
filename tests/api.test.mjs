@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSign, generateKeyPairSync, randomUUID } from "node:crypto";
 import http from "node:http";
+import { DatabaseSync } from "node:sqlite";
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 // Stands in for Google's published signing keys, so Google sign-in tests never contact Google.
 const google = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -21,6 +22,23 @@ const googleToken = (claims) => {
     b64({ iss: "https://accounts.google.com", aud: GOOGLE_CLIENT, email_verified: true, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 600, ...claims });
   return head + "." + createSign("RSA-SHA256").update(head).sign(google.privateKey).toString("base64url");
 };
+// Stands in for Delhivery: it refuses PIN 999999 and books everything else.
+const delhivery = http.createServer((q, res) => {
+  const u = new URL(q.url, "http://x");
+  const pin = u.searchParams.get("filter_codes");
+  res.end(
+    JSON.stringify(
+      pin
+        ? { delivery_codes: pin === "999999" ? [] : [{ postal_code: { pin: Number(pin), pre_paid: "Y" } }] }
+        : u.pathname.endsWith("create.json")
+          ? { packages: [{ status: "Success", waybill: "1490815210001" }] }
+          : u.pathname.includes("packages/json")
+            ? { ShipmentData: [{ Shipment: { AWB: "1490815210001", Status: { Status: "RTO", StatusType: "DL" } } }] }
+            : { status: true },
+    ),
+  );
+});
+await new Promise((r) => delhivery.listen(5086, "127.0.0.1", r));
 const dir = mkdtempSync(path.join(os.tmpdir(), "zouba-test-"));
 const env = {
   ...process.env,
@@ -29,6 +47,7 @@ const env = {
   // Lets the cash tests send their extra orders from a separate forwarded address.
   ZOUBA_TRUST_PROXY: "1",
   ZOUBA_GOOGLE_CERTS_URL: "http://127.0.0.1:5088/certs",
+  ZOUBA_DELHIVERY_URL: "http://127.0.0.1:5086",
   ZOUBA_ADMIN_EMAIL: "admin@example.test",
   ZOUBA_ADMIN_PASSWORD: randomUUID() + randomUUID(),
 };
@@ -826,6 +845,50 @@ await test("coupons: Studio manages them; the server prices the order and enforc
   assert.match((await check({ code: "NEW20" })).data.error, /isn't valid/);
 });
 
+await test("Delhivery: PIN check at checkout, booking, a returned parcel and restocking", async () => {
+  const ip = { "X-Forwarded-For": "203.0.113.50" };
+  const place = (pin) =>
+    req("/orders", {
+      method: "POST",
+      cookie: customerCookie,
+      headers: ip,
+      body: { ...checkout, requestId: randomUUID(), paymentMode: "cod", pin, items: [{ productId: 8, quantity: 1 }] },
+    });
+  assert.equal((await req("/shipping/pincode/999999")).data.checked, false, "off until it is set up");
+  assert.equal((await req("/admin/shipping", { cookie: customerCookie })).status, 403);
+  const config = { enabled: true, mode: "live", liveToken: "token-12345", pickupLocation: "ZOUBA", gstin: "", hsn: "7117", weight: 200, length: 15, width: 12, height: 5 };
+  assert.equal((await req("/admin/shipping", { method: "PUT", cookie: adminCookie, body: config })).status, 200);
+  assert.deepEqual((await req("/shipping/pincode/999999")).data, { checked: true, serviceable: false });
+  assert.match((await place("999999")).data.error, /doesn't deliver to this PIN/);
+
+  const stock = async () => (await req("/products/8")).data.stock;
+  const before = await stock();
+  const { id } = (await place("600001")).data;
+  assert.equal(await stock(), before - 1);
+  const admin = (path, method = "POST", body = {}) => req(`/admin/orders/${id}/${path}`, { method, cookie: adminCookie, body });
+  await admin("status", "PUT", { status: "Confirmed" });
+  const parcel = { weight: 200, length: 15, width: 12, height: 5, confirmUnpaid: true };
+  assert.equal((await admin("shipment", "POST", parcel)).status, 409, "cash orders are not booked");
+  // The same order paid in full is.
+  const db = new DatabaseSync(env.ZOUBA_DEV_DB);
+  db.prepare("UPDATE orders SET data=json_set(data,'$.paymentStatus','Paid') WHERE id=?").run(id);
+  db.close();
+  const booked = await admin("shipment", "POST", parcel);
+  assert.equal(booked.data.shipment.waybill, "1490815210001");
+  assert.ok(!("guestKeyHash" in booked.data));
+  assert.equal((await admin("status", "PUT", { status: "Cancelled" })).status, 409, "the parcel is cancelled first");
+  const mine = (await req("/orders", { cookie: customerCookie })).data.find((o) => o.id === id);
+  assert.deepEqual(mine.shipment, { waybill: "1490815210001", mode: "live" });
+
+  assert.equal((await admin("restock", "PUT")).status, 409);
+  assert.equal((await admin("shipment/refresh")).data.status, "Returned");
+  assert.equal(await stock(), before - 1, "not restocked until checked");
+  assert.equal((await admin("restock", "PUT")).status, 200);
+  assert.equal((await admin("restock", "PUT")).status, 409);
+  assert.equal(await stock(), before);
+});
+
 child.kill();
+delhivery.close();
 certs.close();
 rmSync(dir, { recursive: true, force: true });

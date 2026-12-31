@@ -34,6 +34,7 @@ import {
 } from "./ui";
 import { OrderDetail, OrdersList } from "./Orders";
 import { CustomerDetail, CustomersList } from "./Customers";
+import { ShippingPage } from "./Shipping";
 import { UsersPage } from "./Users";
 import { CouponsPage } from "./Coupons";
 import { Analytics } from "./analytics/Analytics";
@@ -82,6 +83,7 @@ const nav: { group: string; items: [id: string, label: string][] }[] = [
     group: "Configure",
     items: [
       ["payments", "Payments"],
+      ["shipping", "Shipping"],
       ["marketing", "Marketing"],
       ["settings", "Settings"],
     ],
@@ -98,6 +100,7 @@ const intro: Record<string, string> = {
   reports: "Sales and order figures from your recorded orders.",
   analytics: "Visitors, traffic sources, engagement and ecommerce from Google Analytics 4.",
   payments: "How customers pay, and your Razorpay credentials.",
+  shipping: "Book Delhivery parcels from your orders and check PIN codes at checkout.",
   marketing: "Facebook and Instagram ads (catalogue, Pixel, Conversions API) and Google Analytics.",
   settings: "Branding, homepage, contact details, shipping and policies.",
 };
@@ -252,6 +255,7 @@ export function Admin({
   else if (section === "reports") body = <Reports data={data} />;
   else if (section === "analytics") body = <Analytics page={sub} />;
   else if (section === "payments") body = <PaymentsConfiguration />;
+  else if (section === "shipping") body = <ShippingPage notify={notify} />;
   else if (section === "marketing") body = <MarketingConfiguration />;
   else if (section === "settings")
     body = (
@@ -595,7 +599,7 @@ function OverviewPage({
     (o) => o.status === "Confirmed" || o.status === "Processing",
   ).length;
   const open = orders.filter(
-    (o) => o.status !== "Delivered" && o.status !== "Cancelled",
+    (o) => !["Delivered", "Returned", "Cancelled"].includes(o.status),
   ).length;
   const paidCount = orders.filter((o) => o.paymentStatus === "Paid").length;
   const active = products.filter((p) => p.active);
@@ -867,7 +871,7 @@ function Reports({ data }: { data: AdminData }) {
   const { orders, products, overview } = data;
   const [table, setTable] = useState(false);
   const paid = orders.filter((o) => o.paymentStatus === "Paid");
-  const live = orders.filter((o) => o.status !== "Cancelled");
+  const live = orders.filter((o) => o.status !== "Cancelled" && o.status !== "Returned");
   const openValue = live
     .filter((o) => o.paymentStatus !== "Paid")
     .reduce((n, o) => n + o.total, 0);
@@ -891,20 +895,20 @@ function Reports({ data }: { data: AdminData }) {
     };
   });
   const maxDay = Math.max(...daily.map((d) => d.value));
-  // Seven statuses grouped into four stages, so each slice keeps a distinct colour.
+  // Eight statuses grouped into four stages, so each slice keeps a distinct colour.
   const stage = (s: string) =>
     s === "PendingManualConfirmation" || s === "PendingPayment"
       ? "waiting"
       : s === "Delivered"
         ? "delivered"
-        : s === "Cancelled"
+        : s === "Cancelled" || s === "Returned"
           ? "cancelled"
           : "progress";
   const byStatus: Slice[] = [
     { key: "waiting", label: "Awaiting confirmation or payment", color: SLICE.yellow },
     { key: "progress", label: "Confirmed, processing or shipped", color: SLICE.blue },
     { key: "delivered", label: "Delivered", color: SLICE.green },
-    { key: "cancelled", label: "Cancelled", color: SLICE.magenta },
+    { key: "cancelled", label: "Cancelled or returned", color: SLICE.magenta },
   ].map((x) => ({ ...x, value: orders.filter((o) => stage(o.status) === x.key).length }));
   const byCategory = salesByCategory(live, products);
   const modes: Slice[] = (
@@ -942,7 +946,7 @@ function Reports({ data }: { data: AdminData }) {
             ],
             ["Unpaid open value", money(openValue), "Orders not yet paid or cancelled"],
             [
-              "Cancelled",
+              "Cancelled or returned",
               orders.length - live.length,
               `of ${orders.length} orders`,
             ],

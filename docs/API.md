@@ -46,6 +46,14 @@ Base path `/api`. JSON camelCase. For mutations send `Content-Type: application/
 | POST | /admin/marketing/test | Admin | Sends one PageView to Meta to check the token |
 | POST | /admin/uploads | Admin | Raw file body (not JSON). JPG/PNG/WebP/GIF up to 10 MB or MP4/WebM up to 50 MB, type checked from the file's bytes; returns `{ path, kind }`. `?of=<name>` stores that upload's 600px "-sm" copy; with `&variant=feed` its JPEG catalogue copy ("-feed") |
 | GET | /uploads/{name} | Public | Uploaded media, with byte ranges for video |
+| GET | /shipping/pincode/{pin} | Public | `{ checked, serviceable }`: whether Delhivery delivers there. `checked: false` (and `serviceable: true`) when Delhivery is off or can't be reached; 20/min per IP |
+| GET/PUT | /admin/shipping | Admin | Delhivery settings: `enabled`, `mode` (`test`/`live`), encrypted write-only `testToken`/`liveToken` (`clearTestToken`/`clearLiveToken` remove them), `pickupLocation`, `gstin`, `hsn`, usual parcel |
+| POST | /admin/shipping/test-connection | Admin | Read-only check of the saved token |
+| POST | /admin/shipping/pickup | Admin | `date`, `time` (India): one pickup for every parcel waiting |
+| POST | /admin/orders/{id}/shipment | Admin | Books a prepaid parcel: `weight` (g), `length`, `width`, `height` (cm); `confirmUnpaid: true` when no real payment is recorded. Refuses unpaid COD orders |
+| POST | /admin/orders/{id}/shipment/refresh, /cancel | Admin | Fetch the latest tracking (also settles a booking that got no clear answer) / cancel before pickup |
+| GET | /admin/orders/{id}/shipment/label | Admin | Redirects to Delhivery's 4×6 label PDF |
+| PUT | /admin/orders/{id}/restock | Admin | Puts a Returned order's items back in stock, once |
 | PUT | /admin/settings | Admin | Contact, shipping, manual ordering flag |
 | GET | /payments/options | Public | Available payment modes; no credentials |
 | GET/PUT | /admin/payments | Admin | Masked configuration / encrypted write-only secrets |

@@ -53,7 +53,26 @@ export type Order = {
   /** Set when an admin records cash collected for a COD or manual order. */
   cashReceivedAt?: string;
   cashReceivedBy?: string;
+  /** The Delhivery parcel. Customers only get its number. */
+  shipment?: Shipment;
+  /** A Delhivery booking that got no clear answer yet. */
+  booking?: { bookedAt: string };
+  /** Set when a returned order's items were put back in stock. */
+  restockedAt?: string;
 };
+export type Shipment = {
+  waybill: string;
+  mode: "test" | "live";
+  stage: string;
+  status: string;
+  location?: string;
+  note?: string;
+  checkedAt?: string;
+  pickup?: { id: string; date: string; time: string };
+};
+/** Delhivery's public tracking page for a parcel. */
+export const trackingUrl = (waybill: string) =>
+  "https://www.delhivery.com/track-v2/package/" + encodeURIComponent(waybill);
 export type Category = {
   name: string;
   prefix: string;

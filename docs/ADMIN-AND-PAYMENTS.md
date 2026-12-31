@@ -44,6 +44,16 @@ Image paths refer to files installed under `/assets`; browser file uploads and i
 
 Available UPI/card/netbanking and other gateway methods depend on Razorpay account activation and configuration. They are not implemented as direct UPI transfers, nor does toggling an option in ZOUBA activate a method at Razorpay.
 
+## Ship with Delhivery (Studio → Shipping)
+
+1. In Delhivery One, finish KYC, recharge the wallet, and add your address under Settings → Pickup Location. Ask Delhivery to confirm that they accept imitation jewellery.
+2. In Settings → API Setup, request the live API token. It is shown once, so paste it straight into Studio → Shipping. Requesting a new one stops the old one.
+3. Enter the pickup location name exactly as in Delhivery One, your GST number if you have one, and the usual parcel size. Save, then **Check saved token**.
+4. Switch on **Use Delhivery**. Checkout now refuses PIN codes that Delhivery doesn't serve. If Delhivery can't be reached, orders still go through.
+5. On a confirmed order, press **Ship with Delhivery**. In Live mode this books a real parcel and Delhivery charges the wallet. Print the label, then **Request pickup** once for all waiting parcels.
+
+Orders move to Shipped, Delivered or Returned from Delhivery's tracking. Returned items go back into stock only when you press **Put back in stock**.
+
 ## Secrets
 
 Secrets are write-only in admin: the API returns `…Configured` flags, not secret values. Blank secret fields preserve existing values; explicit Clear removes them. Separate test/live fields and a test-only deployment gate reduce accidental real transactions. Configuration changes and connection checks record actor/event/time without credentials.
